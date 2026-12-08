@@ -2,9 +2,11 @@ import { useRouter } from 'next/router'
 import { useEffect, useState } from 'react'
 import Layout from '../../../src/components/Layout'
 import api from '../../../src/api/api'
+import { useRequireAuth } from '../../../src/hooks/useRequireAuth'
 
 export default function ConsentPage() {
   const router = useRouter()
+  const ready = useRequireAuth()
   const { id } = router.query
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -27,16 +29,16 @@ export default function ConsentPage() {
         const data = await api.getVerificationRequest(String(id))
         setRequest(data)
       } catch (err: any) {
-        setError('Failed to load request')
+        setError('We could not load this request. It may have expired or already been reviewed.')
       } finally {
         setFetching(false)
       }
     }
 
-    if (id && typeof window !== 'undefined' && sessionStorage.getItem('access')) {
+    if (id && ready) {
       fetchRequest()
     }
-  }, [id])
+  }, [id, ready])
 
   const submit = async (approved: boolean) => {
     if (!id) return
@@ -50,7 +52,7 @@ export default function ConsentPage() {
         router.push(approved ? `/verification/result/${id}` : '/dashboard')
       }, 2000)
     } catch (err: any) {
-      setError(err?.data?.error || (approved ? 'Consent failed' : 'Denial failed'))
+      setError(err?.data?.error || err?.data?.detail || (approved ? 'We could not record your consent. Please try again.' : 'We could not record your decision. Please try again.'))
     } finally {
       setLoading(false)
     }
@@ -77,6 +79,12 @@ export default function ConsentPage() {
           <h1 className="mt-2 text-2xl font-bold text-slate-900">Consent to verification</h1>
           <p className="mt-3 text-sm leading-6 text-slate-500">A bank is requesting identity verification. Review the details below before deciding.</p>
 
+          {error && (
+            <div role="alert" className="mt-6 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              {error}
+            </div>
+          )}
+
           {request && (
             <div className="mt-8 space-y-6">
               <div className="rounded-lg bg-slate-50 p-4">
@@ -87,17 +95,17 @@ export default function ConsentPage() {
               <div className="rounded-lg bg-indigo-50 border border-indigo-200 p-4">
                 <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">Requested claim</p>
                 <p className="mt-2 text-lg font-semibold text-indigo-900">{request.claim}</p>
-                <p className="mt-2 text-sm text-indigo-700">The bank wants to verify that you are over 18 years old.</p>
+                <p className="mt-2 text-sm text-indigo-700">{request.claim === 'AGE_OVER_18' ? 'The bank wants to verify that you are over 18 years old.' : `The bank wants to verify: ${request.claim}`}</p>
               </div>
 
-              <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              <div role="note" className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
                 Prototype limitation: identity extraction is mocked, and the age proof is not cryptographically bound to the credential or its source date of birth. This result is not reliable production identity evidence.
               </div>
 
               <div className="space-y-4">
                 <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4">
                   <p className="text-sm font-semibold text-emerald-900 flex items-center gap-2">
-                    <span className="text-lg">✓</span>
+                    <span aria-hidden="true" className="text-lg">✓</span>
                     What the bank WILL receive
                   </p>
                   <ul className="mt-3 space-y-2 text-sm text-emerald-800">
@@ -110,7 +118,7 @@ export default function ConsentPage() {
 
                 <div className="rounded-lg border border-red-200 bg-red-50 p-4">
                   <p className="text-sm font-semibold text-red-900 flex items-center gap-2">
-                    <span className="text-lg">✕</span>
+                    <span aria-hidden="true" className="text-lg">✕</span>
                     What the bank will NOT receive
                   </p>
                   <ul className="mt-3 space-y-2 text-sm text-red-800">
@@ -123,30 +131,28 @@ export default function ConsentPage() {
                 </div>
               </div>
 
-              {error && (
-                <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                  {error}
-                </div>
-              )}
-
               {success ? (
-                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 font-semibold text-emerald-800">
-                  ✓ Your decision has been recorded. {decision ? 'Continuing to verification status...' : 'Returning to dashboard...'}
+                <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 font-semibold text-emerald-800">
+                  <span aria-hidden="true">✓</span> Your decision has been recorded. {decision ? 'Continuing to verification status...' : 'Returning to dashboard...'}
+                </div>
+              ) : request.status !== 'PENDING' ? (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+                  This request is no longer awaiting your response{request.status ? ` (status: ${request.status})` : ''}. Nothing further is needed.
                 </div>
               ) : (
-                <div className="mt-6 flex gap-3">
+                <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                   <button
                     disabled={loading}
                     onClick={() => submit(true)}
-                    className="flex-1 flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {loading && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />}
+                    {loading && <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
                     {loading ? 'Processing...' : 'Allow verification'}
                   </button>
                   <button
                     disabled={loading}
                     onClick={() => submit(false)}
-                    className="flex-1 rounded-lg border border-slate-300 px-4 py-3 font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-slate-300 px-4 font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     Deny
                   </button>

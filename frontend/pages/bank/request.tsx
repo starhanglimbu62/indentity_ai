@@ -10,6 +10,8 @@ export default function BankRequestPage() {
   const [error, setError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [users, setUsers] = useState<any[]>([])
+  const [searching, setSearching] = useState(false)
+  const [searched, setSearched] = useState(false)
   const [selectedUserId, setSelectedUserId] = useState<string>('')
   const [claim, setClaim] = useState('AGE_OVER_18')
   const [success, setSuccess] = useState(false)
@@ -26,15 +28,20 @@ export default function BankRequestPage() {
   const searchUsers = useCallback(async () => {
     if (!searchQuery.trim() || searchQuery.length < 2) {
       setUsers([])
+      setSearched(false)
       return
     }
 
+    setSearching(true)
     try {
       setError(null)
       const data = await api.searchUsers(searchQuery) as any[]
       setUsers(data)
+      setSearched(true)
     } catch (err) {
-      setError('Failed to search users')
+      setError('We could not search for users right now. Please try again.')
+    } finally {
+      setSearching(false)
     }
   }, [searchQuery])
 
@@ -49,8 +56,8 @@ export default function BankRequestPage() {
 
   const submit = async (e: any) => {
     e.preventDefault()
-    if (!selectedUserId || !claim) {
-      setError('Please select a user and claim')
+    if (!selectedUserId || !claim || !bank?.bank_code) {
+      setError(!bank?.bank_code ? 'Your bank session has expired. Please sign in again.' : 'Please select a user and claim')
       return
     }
 
@@ -85,10 +92,11 @@ export default function BankRequestPage() {
 
           <form className="mt-8 space-y-6" onSubmit={submit}>
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
+              <label htmlFor="user-search" className="block text-sm font-semibold text-slate-700 mb-2">
                 Select a user
               </label>
               <input
+                id="user-search"
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
@@ -96,7 +104,14 @@ export default function BankRequestPage() {
                 className="w-full rounded-lg border border-slate-300 px-3 py-3 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
               />
 
-              {searchQuery.length > 0 && users.length === 0 && (
+              {searching && (
+                <div role="status" className="mt-2 flex items-center gap-2 text-sm text-slate-500">
+                  <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-600" />
+                  Searching...
+                </div>
+              )}
+
+              {!searching && searched && users.length === 0 && (
                 <div className="mt-2 text-sm text-slate-500">No users found</div>
               )}
 
@@ -131,7 +146,8 @@ export default function BankRequestPage() {
                   <button
                     type="button"
                     onClick={() => setSelectedUserId('')}
-                    className="text-emerald-600 hover:text-emerald-700"
+                    aria-label="Clear selected account"
+                    className="flex h-11 w-11 items-center justify-center rounded-lg text-emerald-700 hover:bg-emerald-100"
                   >
                     ✕
                   </button>
@@ -140,10 +156,11 @@ export default function BankRequestPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
+              <label htmlFor="verification-claim" className="block text-sm font-semibold text-slate-700 mb-2">
                 Verification claim
               </label>
               <select
+                id="verification-claim"
                 value={claim}
                 onChange={e => setClaim(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-3 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
@@ -156,14 +173,14 @@ export default function BankRequestPage() {
             </div>
 
             {error && (
-              <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                 {error}
               </div>
             )}
 
             {success && (
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-                <div className="font-semibold">✓ Request created successfully</div>
+              <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+                <div className="font-semibold"><span aria-hidden="true">✓</span> Request created successfully</div>
                 <div className="mt-1 font-mono text-xs">{successMessage}</div>
                 <p className="mt-2 text-xs">Redirecting to dashboard...</p>
               </div>
@@ -180,7 +197,7 @@ export default function BankRequestPage() {
 
           <button
             onClick={() => router.push('/bank/dashboard')}
-            className="mt-4 w-full text-center text-sm text-indigo-600 hover:text-indigo-700"
+            className="mt-4 flex min-h-[44px] w-full items-center justify-center text-sm font-semibold text-indigo-600 hover:text-indigo-700"
           >
             ← Back to dashboard
           </button>

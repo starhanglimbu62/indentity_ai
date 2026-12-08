@@ -171,8 +171,8 @@ export default function Register() {
 
   return (
     <Layout>
-      <div className="min-h-[80vh] flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+      <div className="mx-auto w-full max-w-md">
+        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
 
           <div className="mb-8">
             <p className="mb-2 text-sm font-medium text-indigo-600">
@@ -189,7 +189,7 @@ export default function Register() {
           </div>
 
           {errors.general && (
-            <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            <div role="alert" className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
               <div className="font-semibold">
                 We couldn&apos;t create your account.
               </div>
@@ -206,7 +206,7 @@ export default function Register() {
             noValidate
           >
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
+              <label htmlFor="legal-name" className="mb-2 block text-sm font-medium text-slate-700">
                 Legal name
               </label>
 
@@ -215,6 +215,7 @@ export default function Register() {
               </p>
 
               <input
+                id="legal-name"
                 type="text"
                 value={legalName}
                 onChange={(event) => setLegalName(event.target.value)}
@@ -233,11 +234,12 @@ export default function Register() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
+              <label htmlFor="username" className="mb-2 block text-sm font-medium text-slate-700">
                 Username
               </label>
 
               <input
+                id="username"
                 type="text"
                 value={username}
                 onChange={(event) =>
@@ -261,11 +263,12 @@ export default function Register() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
+              <label htmlFor="email" className="mb-2 block text-sm font-medium text-slate-700">
                 Email address
               </label>
 
               <input
+                id="email"
                 type="email"
                 value={email}
                 onChange={(event) =>
@@ -289,14 +292,15 @@ export default function Register() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
+              <label htmlFor="phone-number" className="mb-2 block text-sm font-medium text-slate-700">
                 Phone number
-                <span className="ml-1 text-slate-400">
+                <span className="ml-1 font-normal text-slate-500">
                   (optional)
                 </span>
               </label>
 
               <input
+                id="phone-number"
                 type="tel"
                 value={phoneNumber}
                 onChange={(event) =>
@@ -320,11 +324,12 @@ export default function Register() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
+              <label htmlFor="password" className="mb-2 block text-sm font-medium text-slate-700">
                 Password
               </label>
 
               <input
+                id="password"
                 type="password"
                 value={password}
                 onChange={(event) =>
@@ -348,11 +353,12 @@ export default function Register() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
+              <label htmlFor="confirm-password" className="mb-2 block text-sm font-medium text-slate-700">
                 Confirm password
               </label>
 
               <input
+                id="confirm-password"
                 type="password"
                 value={confirmPassword}
                 onChange={(event) =>
@@ -391,7 +397,7 @@ export default function Register() {
             <button
               type="button"
               onClick={() => router.push("/login")}
-              className="font-semibold text-indigo-600 hover:text-indigo-700"
+              className="inline-flex min-h-[28px] items-center px-1 font-semibold text-indigo-600 hover:text-indigo-700"
             >
               Sign in
             </button>

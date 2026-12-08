@@ -25,7 +25,7 @@ export default function Login() {
         setError('Login failed')
       }
     } catch (err: any) {
-      setError('Invalid credentials')
+      setError(err?.data?.detail || err?.data?.error || 'Invalid username or password. Please try again.')
     } finally { setLoading(false) }
   }
 
@@ -38,8 +38,8 @@ export default function Login() {
         <form className="mt-8 space-y-5" onSubmit={submit}>
           <label className="block text-sm font-semibold text-slate-700">Username or email<input required placeholder="you@example.com" value={username} onChange={e => setUsername(e.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-3 font-normal outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100" /></label>
           <label className="block text-sm font-semibold text-slate-700">Password<input required type="password" placeholder="Enter your password" value={password} onChange={e => setPassword(e.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-3 font-normal outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100" /></label>
-          {error && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
-          <button disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60">{loading && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />}{loading ? 'Logging in...' : 'Log in'}</button>
+          {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+          <button type="submit" disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60">{loading && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />}{loading ? 'Logging in...' : 'Log in'}</button>
         </form>
       </div>
     </Layout>

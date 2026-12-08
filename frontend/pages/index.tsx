@@ -25,7 +25,7 @@ export default function Home() {
               <h2 className="mt-5 text-xl font-bold text-slate-900">Verified when needed</h2>
               <p className="mt-2 text-sm leading-6 text-slate-500">Share only the verification result a bank needs, with your consent every time.</p>
             </div>
-            <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-5 text-sm"><div><p className="text-slate-400">Disclosure</p><p className="mt-1 font-semibold text-slate-900">Minimal</p></div><div><p className="text-slate-400">Control</p><p className="mt-1 font-semibold text-slate-900">Yours</p></div></div>
+            <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-5 text-sm"><div><p className="text-slate-500">Disclosure</p><p className="mt-1 font-semibold text-slate-900">Minimal</p></div><div><p className="text-slate-500">Control</p><p className="mt-1 font-semibold text-slate-900">Yours</p></div></div>
           </div>
         </section>
       </div>

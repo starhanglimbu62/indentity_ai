@@ -20,7 +20,7 @@ export default function BankLoginPage() {
       sessionStorage.setItem('bank_api_key', apiKey)
       router.push('/bank/dashboard')
     } catch (err: any) {
-      setError(err?.data?.error || 'Login failed')
+      setError(err?.data?.detail || err?.data?.error || 'We could not sign you in. Check your bank code and API key.')
     } finally {
       setLoading(false)
     }
@@ -61,22 +61,26 @@ export default function BankLoginPage() {
           </label>
 
           {error && (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
               {error}
             </div>
           )}
 
           <button
+            type="submit"
             disabled={loading}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />}
             {loading ? 'Signing in...' : 'Sign in'}
           </button>
         </form>
 
-        <p className="mt-2 text-sm text-slate-500">
-          Don&apos;t have bank credentials? <button onClick={() => router.push('/')} className="font-semibold text-indigo-600 hover:text-indigo-700">Contact support</button>
+        <p className="mt-4 text-center text-sm text-slate-500">
+          Don&apos;t have bank credentials?{' '}
+          <button type="button" onClick={() => router.push('/')} className="inline-flex min-h-[28px] items-center font-semibold text-indigo-600 hover:text-indigo-700">
+            Back to IdentityAI
+          </button>
         </p>
       </div>
     </Layout>

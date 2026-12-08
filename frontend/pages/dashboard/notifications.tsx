@@ -2,19 +2,14 @@ import Layout from '../../src/components/Layout'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
 import api from '../../src/api/api'
+import { useRequireAuth } from '../../src/hooks/useRequireAuth'
 
 export default function NotificationsPage() {
   const router = useRouter()
+  const ready = useRequireAuth()
   const [notifications, setNotifications] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const t = sessionStorage.getItem('access')
-      if (!t) router.push('/login')
-    }
-  }, [router])
 
   useEffect(() => {
     const fetchNotifications = async () => {
@@ -22,16 +17,16 @@ export default function NotificationsPage() {
         const data = await api.getNotifications() as any[]
         setNotifications(data)
       } catch (err: any) {
-        setError(err?.data || 'Failed to fetch notifications')
+        setError(err?.data?.detail || err?.data?.error || 'We could not load your notifications. Please try again.')
       } finally {
         setLoading(false)
       }
     }
 
-    if (typeof window !== 'undefined' && sessionStorage.getItem('access')) {
+    if (ready) {
       fetchNotifications()
     }
-  }, [])
+  }, [ready])
 
   return (
     <Layout>
@@ -42,14 +37,14 @@ export default function NotificationsPage() {
         </div>
 
         {loading && (
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-8 text-center">
-            <div className="inline-flex h-8 w-8 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-600" />
+          <div role="status" className="rounded-lg border border-slate-200 bg-slate-50 p-8 text-center">
+            <div aria-hidden="true" className="inline-flex h-8 w-8 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-600" />
             <p className="mt-2 text-sm text-slate-600">Loading notifications...</p>
           </div>
         )}
 
         {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             {error}
           </div>
         )}
