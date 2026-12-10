@@ -1,6 +1,11 @@
 node_modules/
 frontend/node_modules/
 
+# Python virtual environment
+env/
+venv/
+.venv/
+
 .env
 .env.*
 !.env.example
