@@ -69,6 +69,13 @@ Notes:
 - [x] Core bank-side operational validation and state enforcement
 - [x] Completion of the current bank integration baseline in the repository
 
+## V0.5 - Bank Integration SDK (Completed)
+
+- [x] Add a local-installable Python 3.12+ SDK with no runtime dependencies
+- [x] Cover bank info, request listing/details, request creation, challenges, and proof submission
+- [x] Verify SDK transport and API methods with local HTTP tests
+- [x] Document server-side API-key installation and use
+
 ## Phase 5 - Production Infrastructure
 
 - [ ] PostgreSQL migration from local SQLite for production

@@ -2,11 +2,7 @@
   "/_app": "pages/_app.js",
   "/_error": "pages/_error.js",
   "/_document": "pages/_document.js",
-  "/bank/login": "pages/bank/login.js",
-  "/verification/consent/[id]": "pages/verification/consent/[id].js",
-  "/bank/requests/[id]": "pages/bank/requests/[id].js",
-  "/bank/dashboard": "pages/bank/dashboard.js",
-  "/verification/result/[id]": "pages/verification/result/[id].js",
-  "/": "pages/index.js",
-  "/dashboard": "pages/dashboard.js"
+  "/credentials": "pages/credentials.js",
+  "/dashboard": "pages/dashboard.js",
+  "/register": "pages/register.js"
 }

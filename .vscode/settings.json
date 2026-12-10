@@ -1,0 +1,21 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/env/bin/python",
+  "python.terminal.activateEnvironment": true,
+  "python.terminal.activateEnvInCurrentTerminal": true,
+  "terminal.integrated.cwd": "${workspaceFolder}",
+  "terminal.integrated.defaultProfile.linux": "IdentityAI bash",
+  "terminal.integrated.profiles.linux": {
+    "IdentityAI bash": {
+      "path": "/bin/bash",
+      "args": ["-i"],
+      "icon": "terminal-bash"
+    }
+  },
+  "terminal.integrated.env.linux": {
+    "VIRTUAL_ENV": "${workspaceFolder}/env",
+    "PATH": "${workspaceFolder}/env/bin:${env:PATH}",
+    "DJANGO_SECRET_KEY": "test-secret",
+    "DEBUG": "True",
+    "IDENTITY_OCR_PROVIDER": "tesseract"
+  }
+}

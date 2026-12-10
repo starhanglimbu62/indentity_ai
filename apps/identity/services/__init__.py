@@ -16,8 +16,22 @@ from .validation import IdentityValidationService
 
 class IdentityService:
     @staticmethod
-    @transaction.atomic
     def process_document(document: IdentityDocument) -> VerifiableCredential:
+        try:
+            with transaction.atomic():
+                return IdentityService._process_document_atomic(document)
+        except ValueError as exc:
+            # The atomic block rolled back field updates; persist failure state.
+            document.refresh_from_db()
+            if document.status != VerificationStatus.FAILED:
+                document.status = VerificationStatus.FAILED
+                document.processed_at = timezone.now()
+                document.save(update_fields=["status", "processed_at"])
+            DocumentHandlingService.delete_raw_document(document)
+            raise
+
+    @staticmethod
+    def _process_document_atomic(document: IdentityDocument) -> VerifiableCredential:
         DocumentHandlingService.validate_document(document)
 
         document.status = VerificationStatus.PROCESSING
@@ -39,9 +53,29 @@ class IdentityService:
         )
 
         prepared_path = ImagePreprocessingService.preprocess(document)
-        ocr_data = OCRService.extract(document, prepared_path)
-        extracted = IdentityExtractionService.extract(ocr_data)
-        validated = IdentityValidationService.validate(extracted)
+        try:
+            ocr_data = OCRService.extract(document, prepared_path)
+            extracted = IdentityExtractionService.extract(ocr_data)
+        except ValueError as exc:
+            failure_analysis = IdentityFailureAnalysisService.analyze(
+                str(exc),
+                {"confidence": 0.0},
+            )
+            IdentityService._mark_failed(document, failure_analysis, extracted=None)
+            raise ValueError(failure_analysis["recommendation"]) from exc
+
+        try:
+            validated = IdentityValidationService.validate(extracted)
+        except ValueError as exc:
+            failure_analysis = IdentityFailureAnalysisService.analyze(
+                str(exc),
+                {
+                    "nid": str(extracted.get("nid", "")).strip(),
+                    "confidence": float(extracted.get("confidence", 0.0) or 0.0),
+                },
+            )
+            IdentityService._mark_failed(document, failure_analysis, extracted=extracted)
+            raise ValueError(failure_analysis["recommendation"]) from exc
 
         AuditService.record_event(
             user=document.user,
@@ -59,20 +93,6 @@ class IdentityService:
         )
 
         if not NIDMCService.verify_identity(validated["nid"]):
-            document.status = VerificationStatus.FAILED
-            document.extracted_nid = validated["nid"]
-            document.extracted_name = validated["name"]
-            document.extracted_dob = validated["dob"]
-            document.processed_at = timezone.now()
-            document.save(
-                update_fields=[
-                    "status",
-                    "extracted_nid",
-                    "extracted_name",
-                    "extracted_dob",
-                    "processed_at",
-                ]
-            )
             failure_analysis = IdentityFailureAnalysisService.analyze(
                 "NIDMC verification failed",
                 {
@@ -80,14 +100,7 @@ class IdentityService:
                     "confidence": validated.get("confidence", 0.0),
                 },
             )
-            AuditService.record_event(
-                user=document.user,
-                event_type="IDENTITY_VERIFICATION_FAILED",
-                entity_type="identity_document",
-                entity_id=document.id,
-                metadata=failure_analysis,
-            )
-            DocumentHandlingService.delete_raw_document(document)
+            IdentityService._mark_failed(document, failure_analysis, extracted=validated)
             raise ValueError(failure_analysis["recommendation"])
 
         document.extracted_nid = validated["nid"]
@@ -132,3 +145,24 @@ class IdentityService:
         DocumentHandlingService.delete_raw_document(document)
 
         return credential
+
+    @staticmethod
+    def _mark_failed(document, failure_analysis, *, extracted):
+        document.status = VerificationStatus.FAILED
+        if extracted:
+            document.extracted_nid = str(extracted.get("nid", "")).strip() or None
+            document.extracted_name = str(extracted.get("name", "")).strip() or None
+            dob = extracted.get("dob")
+            document.extracted_dob = dob or None
+        document.processed_at = timezone.now()
+        update_fields = ["status", "processed_at"]
+        if extracted:
+            update_fields.extend(["extracted_nid", "extracted_name", "extracted_dob"])
+        document.save(update_fields=update_fields)
+        AuditService.record_event(
+            user=document.user,
+            event_type="IDENTITY_VERIFICATION_FAILED",
+            entity_type="identity_document",
+            entity_id=document.id,
+            metadata=failure_analysis,
+        )

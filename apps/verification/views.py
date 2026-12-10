@@ -286,7 +286,8 @@ class SearchUsersView(APIView):
             return Response({"error": "Query must be at least 2 characters."}, status=status.HTTP_400_BAD_REQUEST)
 
         users = User.objects.filter(
-            is_staff=False
+            is_staff=False,
+            bank__isnull=True,
         ).filter(
             models.Q(first_name__icontains=query) |
             models.Q(email__icontains=query) |

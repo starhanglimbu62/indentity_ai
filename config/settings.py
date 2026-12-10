@@ -5,6 +5,9 @@ from datetime import timedelta
 from corsheaders.defaults import default_headers
 from dotenv import load_dotenv
 
+from .database import build_database_config
+from .env import csv_env
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -39,6 +42,11 @@ SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "31536000")) if not D
 SECURE_HSTS_INCLUDE_SUBDOMAINS = os.getenv("SECURE_HSTS_INCLUDE_SUBDOMAINS", "True") == "True" if not DEBUG else False
 SECURE_HSTS_PRELOAD = os.getenv("SECURE_HSTS_PRELOAD", "True") == "True" if not DEBUG else False
 SECURE_REFERRER_POLICY = os.getenv("SECURE_REFERRER_POLICY", "no-referrer-when-downgrade")
+SECURE_PROXY_SSL_HEADER = (
+    ("HTTP_X_FORWARDED_PROTO", "https")
+    if os.getenv("SECURE_PROXY_SSL_HEADER", "False") == "True"
+    else None
+)
 
 # Other settings remain unchanged
 
@@ -95,20 +103,24 @@ WSGI_APPLICATION = "config.wsgi.application"
 
 
 DATABASES = {
-    "default": {
-        "ENGINE": os.getenv(
-            "DB_ENGINE",
-            "django.db.backends.sqlite3"
-        ),
-        "NAME": os.getenv(
-            "DB_NAME",
-            BASE_DIR / "db.sqlite3"
-        ),
-        "USER": os.getenv("DB_USER", ""),
-        "PASSWORD": os.getenv("DB_PASSWORD", ""),
-        "HOST": os.getenv("DB_HOST", ""),
-        "PORT": os.getenv("DB_PORT", ""),
-    }
+    "default": build_database_config(
+        os.getenv("DATABASE_URL"),
+        debug=DEBUG,
+        local_database={
+            "ENGINE": os.getenv(
+                "DB_ENGINE",
+                "django.db.backends.sqlite3",
+            ),
+            "NAME": os.getenv(
+                "DB_NAME",
+                BASE_DIR / "db.sqlite3",
+            ),
+            "USER": os.getenv("DB_USER", ""),
+            "PASSWORD": os.getenv("DB_PASSWORD", ""),
+            "HOST": os.getenv("DB_HOST", ""),
+            "PORT": os.getenv("DB_PORT", ""),
+        },
+    )
 }
 
 
@@ -132,6 +144,7 @@ USE_TZ = True
 
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
@@ -157,29 +170,28 @@ SIMPLE_JWT = {
 
 AUTH_USER_MODEL = "accounts.User"
 
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-]
+# Identity / OCR
+# mock (default): deterministic demo OCR
+# document_text: parse structured text/JSON/PDF text (no fake pass for unreadable scans)
+# tesseract: use pytesseract when installed, else safe fallback to document_text behavior
+IDENTITY_OCR_PROVIDER = os.getenv("IDENTITY_OCR_PROVIDER", "mock").strip().lower()
+IDENTITY_OCR_LANG = os.getenv("IDENTITY_OCR_LANG", "eng").strip()
+IDENTITY_OCR_PSM = os.getenv("IDENTITY_OCR_PSM", "6").strip()
+
+CORS_ALLOWED_ORIGINS = csv_env(
+    "CORS_ALLOWED_ORIGINS",
+    "http://localhost:3000,http://127.0.0.1:3000",
+)
 CORS_ALLOW_HEADERS = (*default_headers, "x-bank-api-key")
+CSRF_TRUSTED_ORIGINS = csv_env("CSRF_TRUSTED_ORIGINS", "")
 
 #for smoke test
 import sys
 
-ALLOWED_HOSTS = [
-    host.strip()
-    for host in os.getenv(
-        "ALLOWED_HOSTS",
-        "127.0.0.1,localhost"
-    ).split(",")
-    if host.strip()
-]
-
 if "test" in sys.argv:
     ALLOWED_HOSTS.append("testserver")
 
-import sys
-if 'check' in sys.argv and '--deploy' in sys.argv:
+if "check" in sys.argv and "--deploy" in sys.argv:
     DEBUG = False
     SECURE_HSTS_SECONDS = 31536000
     SECURE_SSL_REDIRECT = True

@@ -56,6 +56,20 @@ class VerificationSecurityTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data, [{'id': str(self.user_b.id)}])
 
+    def test_bank_user_search_excludes_bank_operators(self):
+        operator = User.objects.create_user(
+            username='bank-operator',
+            email='bank-operator@example.com',
+            password='pass',
+            bank=self.bank,
+        )
+        self.client.force_authenticate(user=self.staff)
+
+        response = self.client.get('/api/verification/search-users/?q=bank-operator')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn({'id': str(operator.id)}, response.data)
+
     def test_user_cannot_approve_other_users_request(self):
         # staff creates request for user_b
         req = VerificationService.create_request(bank=self.bank, user=self.user_b, credential=self.cred_b, claim='AGE_OVER_18')

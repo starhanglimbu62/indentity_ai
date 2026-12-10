@@ -264,17 +264,22 @@ CredentialService
 
 This allows development implementations to be replaced independently.
 
-For example:
+OCR providers can be selected with `IDENTITY_OCR_PROVIDER`:
 
-```text
-Mock OCR
-   ↓
-EasyOCR
-   ↓
-Optimized production OCR
+- `mock` (default): deterministic demo extraction
+- `document_text`: structured text/JSON/PDF text extraction
+- `tesseract`: real image OCR using Tesseract and Pillow
+
+For `tesseract`, install `tesseract-ocr` and Poppler (`pdftotext`, `pdftoppm`)
+on the host or container:
+
+```bash
+sudo apt-get install -y tesseract-ocr poppler-utils
+./env/bin/python -m pip install -r requirements.txt
 ```
 
-without changing the entire application.
+Unreadable scans remain fail-safe: missing fields or OCR confidence below
+`0.75` mark the document as failed and prevent credential issuance.
 
 ---
 
@@ -350,7 +355,7 @@ IdentityAI/
 | **Frontend**              | ![Next.js](https://img.shields.io/badge/Next.js-000000?logo=next.js\&logoColor=white) ![React](https://img.shields.io/badge/React-61DAFB?logo=react\&logoColor=black) ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript\&logoColor=white) |
 | **Styling**               | ![Tailwind](https://img.shields.io/badge/Tailwind_CSS-06B6D4?logo=tailwindcss\&logoColor=white)                                                                                                                                                                      |
 | **Database**              | ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql\&logoColor=white)                                                                                                                                                                       |
-| **OCR**                   | OpenCV · Pillow · EasyOCR                                                                                                                                                                                                                                            |
+| **OCR**                   | Tesseract · Pillow · pytesseract · Poppler                                                                                                                                                                                                                           |
 | **Authentication**        | JWT · SimpleJWT                                                                                                                                                                                                                                                      |
 | **Future Infrastructure** | Kafka · Redis · Celery · MinIO · Kubernetes                                                                                                                                                                                                                          |
 | **Future Trust Layer**    | Hyperledger Fabric · ZKP                                                                                                                                                                                                                                             |
@@ -469,7 +474,7 @@ IdentityAI/
 | `V0.2`  | KYC document processing         | ✅      |
 | `V0.3`  | Privacy-preserving ZKP flow     | ✅      |
 | `V0.4`  | Bank integration & lifecycle    | ✅      |
-| `V0.5`  | Bank integration + SDK          | ⏳      |
+| `V0.5`  | Bank integration + SDK          | ✅      |
 | `V0.6`  | Production infrastructure       | ⏳      |
 | `V0.7`  | Distributed multi-bank platform | ⏳      |
 
@@ -509,6 +514,34 @@ Backend:
 ```text
 http://127.0.0.1:8000
 ```
+
+### Production database configuration
+
+Local development continues to use SQLite. When `DEBUG=False`, the backend
+requires `DATABASE_URL` to point to PostgreSQL; it will fail during startup
+rather than silently using SQLite if the setting is missing or invalid.
+
+Set the connection string and production secrets in your hosting provider's
+secret manager (do not commit credentials):
+
+```text
+DEBUG=False
+DJANGO_SECRET_KEY=<generated-secret>
+ALLOWED_HOSTS=api.example.com
+DATABASE_URL=postgresql://identityai:<password>@<database-host>:5432/identityai?sslmode=require
+```
+
+Provision the PostgreSQL database separately, then apply schema changes as an
+explicit release step:
+
+```bash
+python manage.py migrate
+python manage.py check --deploy
+```
+
+This configures PostgreSQL for production but does not copy data from the
+local `db.sqlite3` file. See [Security Status](#-security-status) before using
+the prototype with real identity information.
 
 ---
 
@@ -553,6 +586,90 @@ A feature is not considered complete until the relevant tests pass.
 ---
 
 # 🔌 API Flow
+
+### Provision a dummy bank (admin only)
+
+Log in with the administrator account at `/api/accounts/login/` and use its
+access token to create a bank and its email/password operator account. Bank
+codes are generated internally. The response also includes a one-time API key
+for server-to-server integrations; the web portal does not need that key.
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/banks/register/ \
+  -H "Authorization: Bearer <ADMIN_ACCESS_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Dummy Bank","email":"bank@example.com","password":"<BANK_PASSWORD>"}'
+```
+
+### Sign in to the bank portal
+
+Open `/bank/login` and sign in with the email/password supplied during
+provisioning. For API testing, the login endpoint returns a bank-scoped JWT:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/banks/login/ \
+  -H "Content-Type: application/json" \
+  -d '{"email":"bank@example.com","password":"<BANK_PASSWORD>"}'
+```
+
+### Send a verification request
+
+From the bank dashboard, select a customer and create an `AGE_OVER_18` request.
+The customer receives an in-app notification. They must review and consent
+before generating the proof; the bank can refresh the dashboard to see the
+result. For API testing, use the bank JWT and an active customer's user ID:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/verification/request/ \
+  -H "Authorization: Bearer <BANK_ACCESS_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"user_id":123,"claim":"AGE_OVER_18"}'
+```
+
+Email/SMS delivery is not configured in this demo.
+
+### Use the Python bank SDK
+
+The server-to-server SDK uses the one-time API key returned during
+administrator provisioning. From the repository root, install it with:
+
+```bash
+python -m pip install ./sdk
+```
+
+Keep the API key on the bank's server; do not put it in browser code. Set
+`IDENTITYAI_BASE_URL` and `IDENTITYAI_BANK_API_KEY` in the bank service
+environment, use HTTPS outside local development, then use the client:
+
+```python
+import os
+
+from identityai_bank_sdk import BankClient
+
+client = BankClient(
+    base_url=os.environ["IDENTITYAI_BASE_URL"],
+    api_key=os.environ["IDENTITYAI_BANK_API_KEY"],
+)
+
+bank = client.get_bank_info()
+request = client.create_verification_request(user_id=123)
+challenge = client.request_challenge(request["id"])
+
+# The customer must consent and generate proof bound to this challenge.
+# customer_proof is supplied by that customer flow, not generated by this SDK.
+result = client.verify_request(
+    request["id"],
+    proof=customer_proof["proof"],
+    public_signals=customer_proof["publicSignals"],
+)
+
+requests = client.list_verification_requests()
+request_details = client.get_verification_request(request["id"])
+```
+
+The SDK does not provision banks, handle customer consent, or generate
+customer proofs. The customer flow must complete consent and proof generation
+before the bank submits the proof.
 
 ### Register
 

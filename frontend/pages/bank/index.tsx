@@ -7,7 +7,10 @@ export default function BankPortal() {
 
   useEffect(() => {
     const bank = typeof window !== 'undefined' ? sessionStorage.getItem('bank') : null
-    if (bank) {
+    const bankAccessToken = typeof window !== 'undefined'
+      ? sessionStorage.getItem('bank_access')
+      : null
+    if (bank && bankAccessToken) {
       router.push('/bank/dashboard')
     }
   }, [router])

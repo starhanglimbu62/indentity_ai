@@ -2,18 +2,20 @@ import Layout from '../../src/components/Layout'
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
 import api from '../../src/api/api'
+import type { BankLoginResponse, BankRequestSummary } from '../../src/api/api'
 
 export default function BankDashboard() {
   const router = useRouter()
-  const [bank, setBank] = useState<any>(null)
-  const [requests, setRequests] = useState<any[]>([])
+  const [bank, setBank] = useState<BankLoginResponse | null>(null)
+  const [requests, setRequests] = useState<BankRequestSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const bankData = sessionStorage.getItem('bank')
-      if (!bankData) router.push('/bank/login')
+      const bankAccessToken = sessionStorage.getItem('bank_access')
+      if (!bankData || !bankAccessToken) router.push('/bank/login')
       else setBank(JSON.parse(bankData))
     }
   }, [router])
@@ -22,7 +24,7 @@ export default function BankDashboard() {
     setLoading(true)
     setError(null)
     try {
-      const data = await api.getBankRequests() as any[]
+      const data = await api.getBankRequests()
       setRequests(data)
     } catch (err) {
       setError('Failed to fetch requests')
@@ -37,6 +39,8 @@ export default function BankDashboard() {
 
   const handleLogout = () => {
     sessionStorage.removeItem('bank')
+    sessionStorage.removeItem('bank_access')
+    sessionStorage.removeItem('bank_refresh')
     sessionStorage.removeItem('bank_api_key')
     router.push('/bank/login')
   }

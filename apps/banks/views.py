@@ -3,6 +3,7 @@ from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.authentication import JWTAuthentication
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from .authentication import BankAPIKeyAuthentication
 from .permissions import IsBankPrincipal, get_authenticated_bank
@@ -17,7 +18,7 @@ class BankRegisterView(APIView):
         serializer = BankProvisionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            bank, api_key = BankCredentialService.provision_bank(
+            bank, api_key = BankCredentialService.provision_bank_with_operator(
                 **serializer.validated_data
             )
         except ValueError as exc:
@@ -30,8 +31,7 @@ class BankRegisterView(APIView):
             {
                 "id": str(bank.id),
                 "name": bank.name,
-                "bank_code": bank.bank_code,
-                "webhook_url": bank.webhook_url,
+                "email": serializer.validated_data["email"],
                 "is_active": bank.is_active,
                 "api_key": api_key,
             },
@@ -45,20 +45,22 @@ class BankLoginView(APIView):
     def post(self, request):
         serializer = BankLoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        bank = BankCredentialService.authenticate(
+        operator = BankCredentialService.authenticate_operator(
             **serializer.validated_data
         )
-        if not bank:
+        if operator is None:
             return Response(
                 {"error": "Invalid bank credentials."},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
+        refresh = RefreshToken.for_user(operator)
         return Response(
             {
-                "id": str(bank.id),
-                "name": bank.name,
-                "bank_code": bank.bank_code,
+                "id": str(operator.bank_id),
+                "name": operator.bank.name,
+                "access": str(refresh.access_token),
+                "refresh": str(refresh),
             },
             status=status.HTTP_200_OK,
         )

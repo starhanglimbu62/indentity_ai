@@ -2,25 +2,25 @@ import Layout from '../../src/components/Layout'
 import { useCallback, useState, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import api from '../../src/api/api'
+import type { BankLoginResponse, BankSearchResult } from '../../src/api/api'
 
 export default function BankRequestPage() {
   const router = useRouter()
-  const [bank, setBank] = useState<any>(null)
+  const [bank, setBank] = useState<BankLoginResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
-  const [users, setUsers] = useState<any[]>([])
+  const [users, setUsers] = useState<BankSearchResult[]>([])
   const [searching, setSearching] = useState(false)
   const [searched, setSearched] = useState(false)
   const [selectedUserId, setSelectedUserId] = useState<string>('')
   const [claim, setClaim] = useState('AGE_OVER_18')
-  const [success, setSuccess] = useState(false)
-  const [successMessage, setSuccessMessage] = useState('')
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const bankData = sessionStorage.getItem('bank')
-      if (!bankData) router.push('/bank/login')
+      const bankAccessToken = sessionStorage.getItem('bank_access')
+      if (!bankData || !bankAccessToken) router.push('/bank/login')
       else setBank(JSON.parse(bankData))
     }
   }, [router])
@@ -35,7 +35,7 @@ export default function BankRequestPage() {
     setSearching(true)
     try {
       setError(null)
-      const data = await api.searchUsers(searchQuery) as any[]
+      const data = await api.searchUsers(searchQuery)
       setUsers(data)
       setSearched(true)
     } catch (err) {
@@ -56,8 +56,8 @@ export default function BankRequestPage() {
 
   const submit = async (e: any) => {
     e.preventDefault()
-    if (!selectedUserId || !claim || !bank?.bank_code) {
-      setError(!bank?.bank_code ? 'Your bank session has expired. Please sign in again.' : 'Please select a user and claim')
+    if (!selectedUserId || !claim || !bank?.id) {
+      setError(!bank?.id ? 'Your bank session has expired. Please sign in again.' : 'Please select a user and claim')
       return
     }
 
@@ -66,15 +66,10 @@ export default function BankRequestPage() {
 
     try {
       const result = await api.createVerificationRequest({
-        bank_code: bank.bank_code,
         user_id: selectedUserId,
         claim: claim
-      }) as any
-      setSuccess(true)
-      setSuccessMessage(`Request created: ${result.id}`)
-      setTimeout(() => {
-        router.push('/bank/dashboard')
-      }, 2000)
+      })
+      await router.push(`/bank/requests/${result.id}`)
     } catch (err: any) {
       setError(err?.data?.error || 'Request creation failed')
     } finally {
@@ -175,14 +170,6 @@ export default function BankRequestPage() {
             {error && (
               <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                 {error}
-              </div>
-            )}
-
-            {success && (
-              <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-                <div className="font-semibold"><span aria-hidden="true">✓</span> Request created successfully</div>
-                <div className="mt-1 font-mono text-xs">{successMessage}</div>
-                <p className="mt-2 text-xs">Redirecting to dashboard...</p>
               </div>
             )}
 

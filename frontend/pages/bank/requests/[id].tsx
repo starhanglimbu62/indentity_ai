@@ -2,8 +2,13 @@ import Layout from '../../../src/components/Layout'
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
 import api from '../../../src/api/api'
+import type { BankRequestDetail, BankRequestStatus } from '../../../src/api/api'
+import {
+  BANK_REQUEST_POLL_INTERVAL_MS,
+  shouldPollBankRequest,
+} from '../../../src/lib/bankRequestPolling.mjs'
 
-function statusStyles(status: string | undefined) {
+function statusStyles(status: BankRequestStatus | undefined) {
   switch (status) {
     case 'VERIFIED':
       return { panel: 'bg-emerald-50 border-emerald-200', label: 'text-emerald-800', pill: 'bg-emerald-100 text-emerald-800' }
@@ -21,7 +26,7 @@ function statusStyles(status: string | undefined) {
 export default function BankRequestDetailPage() {
   const router = useRouter()
   const { id } = router.query
-  const [request, setRequest] = useState<any>(null)
+  const [request, setRequest] = useState<BankRequestDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -29,14 +34,14 @@ export default function BankRequestDetailPage() {
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const bankData = sessionStorage.getItem('bank')
-      if (!bankData) router.push('/bank/login')
+      const bankAccessToken = sessionStorage.getItem('bank_access')
+      if (!bankData || !bankAccessToken) router.push('/bank/login')
     }
   }, [router])
 
   const fetchRequest = useCallback(async (isRefresh = false) => {
     if (!id) return
     if (isRefresh) setRefreshing(true)
-    else setLoading(true)
     setError(null)
     try {
       const data = await api.getBankRequestDetail(String(id))
@@ -50,10 +55,26 @@ export default function BankRequestDetailPage() {
   }, [id])
 
   useEffect(() => {
-    if (id && typeof window !== 'undefined' && sessionStorage.getItem('bank')) {
-      fetchRequest()
+    if (
+      id &&
+      typeof window !== 'undefined' &&
+      sessionStorage.getItem('bank') &&
+      sessionStorage.getItem('bank_access')
+    ) {
+      setLoading(true)
+      void fetchRequest()
     }
   }, [id, fetchRequest])
+
+  useEffect(() => {
+    if (!request || !shouldPollBankRequest(request.status)) return
+
+    const timer = setInterval(() => {
+      void fetchRequest()
+    }, BANK_REQUEST_POLL_INTERVAL_MS)
+
+    return () => clearInterval(timer)
+  }, [fetchRequest, request?.status])
 
   const styles = statusStyles(request?.status)
 

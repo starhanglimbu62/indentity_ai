@@ -24,8 +24,11 @@ class ImagePreprocessingService:
 
         try:
             with Image.open(file_path) as image:
-                image = ImageOps.exif_transpose(image)
-                image = image.convert("RGB")
+                image = ImageOps.exif_transpose(image).convert("L")
+                image = ImageOps.autocontrast(image)
+                max_dimension = 3000
+                if max(image.size) > max_dimension:
+                    image.thumbnail((max_dimension, max_dimension))
                 image = image.resize((image.width * 2, image.height * 2))
 
                 output_dir = os.path.join(os.path.dirname(file_path), "preprocessed")

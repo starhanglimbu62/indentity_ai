@@ -1,22 +1,21 @@
 from rest_framework import serializers
 
-from .models import Bank
+from apps.accounts.models import User
 
 
-class BankProvisionSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Bank
-        fields = ("name", "bank_code", "webhook_url")
-
-    def validate_bank_code(self, value):
-        value = value.strip()
-        if not value:
-            raise serializers.ValidationError("Bank code is required.")
-        if Bank.objects.filter(bank_code__iexact=value).exists():
-            raise serializers.ValidationError(
-                "A bank with this code already exists."
-            )
-        return value
+class BankProvisionSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=255)
+    email = serializers.EmailField()
+    password = serializers.CharField(
+        write_only=True,
+        min_length=8,
+        trim_whitespace=False,
+    )
+    webhook_url = serializers.URLField(
+        max_length=500,
+        required=False,
+        allow_blank=True,
+    )
 
     def validate_name(self, value):
         value = value.strip()
@@ -24,7 +23,15 @@ class BankProvisionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Bank name is required.")
         return value
 
+    def validate_email(self, value):
+        value = value.strip().lower()
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError(
+                "An account with this email already exists."
+            )
+        return value
+
 
 class BankLoginSerializer(serializers.Serializer):
-    bank_code = serializers.CharField(max_length=50)
-    api_key = serializers.CharField(write_only=True, trim_whitespace=False)
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True, trim_whitespace=False)

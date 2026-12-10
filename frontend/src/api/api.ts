@@ -20,6 +20,13 @@ export type LoginPayload = {
   password: string;
 };
 
+export type BankLoginResponse = {
+  id: string;
+  name: string;
+  access: string;
+  refresh: string;
+};
+
 export type ApiError = {
   status: number;
   data: unknown;
@@ -39,6 +46,31 @@ export type VerificationResult = {
   claim: string;
   timestamp: string;
   verification_id: string;
+};
+
+export type BankRequestStatus =
+  | "PENDING"
+  | "APPROVED"
+  | "DENIED"
+  | "VERIFIED"
+  | "EXPIRED";
+
+export type BankRequestSummary = {
+  id: string;
+  claim: string;
+  status: BankRequestStatus;
+  created_at: string;
+  verified_at: string | null;
+};
+
+export type BankRequestDetail = BankRequestSummary;
+
+export type BankSearchResult = {
+  id: string;
+};
+
+export type BankRequestCreated = {
+  id: string;
 };
 
 async function request<T>(
@@ -64,9 +96,9 @@ async function request<T>(
   }
 
   if (bankAuth && typeof window !== "undefined") {
-    const bankApiKey = sessionStorage.getItem("bank_api_key");
-    if (bankApiKey) {
-      headers["X-Bank-API-Key"] = bankApiKey;
+    const bankAccessToken = sessionStorage.getItem("bank_access");
+    if (bankAccessToken) {
+      headers.Authorization = `Bearer ${bankAccessToken}`;
     }
   }
 
@@ -139,11 +171,10 @@ export async function uploadIdentity(formData: FormData) {
 }
 
 export async function createVerificationRequest(payload: {
-  bank_code: string;
   user_id: string;
   claim: string;
-}) {
-  return request("/api/verification/request/", {
+}): Promise<BankRequestCreated> {
+  return request<BankRequestCreated>("/api/verification/request/", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -206,42 +237,37 @@ export async function generateProof(id: string): Promise<VerificationResult> {
   });
 }
 
-export async function searchUsers(query: string) {
-  return request(`/api/verification/search-users/?q=${encodeURIComponent(query)}`, {
+export async function searchUsers(query: string): Promise<BankSearchResult[]> {
+  return request<BankSearchResult[]>(`/api/verification/search-users/?q=${encodeURIComponent(query)}`, {
     method: "GET",
     bankAuth: true,
   });
 }
 
-export async function getBankRequests() {
-  return request("/api/verification/bank-requests/", {
+export async function getBankRequests(): Promise<BankRequestSummary[]> {
+  return request<BankRequestSummary[]>("/api/verification/bank-requests/", {
     method: "GET",
     bankAuth: true,
   });
 }
 
-export async function getBankRequestDetail(id: string) {
-  return request(`/api/verification/bank-requests/${id}/`, {
+export async function getBankRequestDetail(
+  id: string
+): Promise<BankRequestDetail> {
+  return request<BankRequestDetail>(`/api/verification/bank-requests/${id}/`, {
     method: "GET",
     bankAuth: true,
   });
 }
 
 export async function bankLogin(payload: {
-  bank_code: string;
-  api_key: string;
+  email: string;
+  password: string;
 }) {
-  return request("/api/banks/login/", {
+  return request<BankLoginResponse>("/api/banks/login/", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-  });
-}
-
-export async function getBankInfo(apiKey: string) {
-  return request("/api/banks/info/", {
-    method: "GET",
-    headers: { "X-Bank-API-Key": apiKey },
   });
 }
 
@@ -281,7 +307,6 @@ const api = {
   getBankRequests,
   getBankRequestDetail,
   bankLogin,
-  getBankInfo,
   verifyRequest,
 };
 

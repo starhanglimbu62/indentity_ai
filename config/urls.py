@@ -10,6 +10,11 @@ urlpatterns = [
     ),
 
     path(
+        "api/",
+        include("apps.common.urls")
+    ),
+
+    path(
         "api/accounts/",
         include("apps.accounts.urls")
     ),

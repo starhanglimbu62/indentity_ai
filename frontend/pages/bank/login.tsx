@@ -5,8 +5,8 @@ import api from '../../src/api/api'
 
 export default function BankLoginPage() {
   const router = useRouter()
-  const [bankCode, setBankCode] = useState('')
-  const [apiKey, setApiKey] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -15,12 +15,17 @@ export default function BankLoginPage() {
     setError(null)
     setLoading(true)
     try {
-      const result = await api.bankLogin({ bank_code: bankCode, api_key: apiKey })
-      sessionStorage.setItem('bank', JSON.stringify(result))
-      sessionStorage.setItem('bank_api_key', apiKey)
+      const result = await api.bankLogin({ email, password })
+      sessionStorage.setItem(
+        'bank',
+        JSON.stringify({ id: result.id, name: result.name })
+      )
+      sessionStorage.setItem('bank_access', result.access)
+      sessionStorage.setItem('bank_refresh', result.refresh)
+      sessionStorage.removeItem('bank_api_key')
       router.push('/bank/dashboard')
     } catch (err: any) {
-      setError(err?.data?.detail || err?.data?.error || 'We could not sign you in. Check your bank code and API key.')
+      setError(err?.data?.detail || err?.data?.error || 'We could not sign you in. Check your email and password.')
     } finally {
       setLoading(false)
     }
@@ -37,24 +42,26 @@ export default function BankLoginPage() {
 
         <form onSubmit={submit} className="mt-8 space-y-4">
           <label className="block text-sm font-semibold text-slate-700">
-            Bank Code
+            Email
             <input
-              type="text"
-              value={bankCode}
-              onChange={e => setBankCode(e.target.value)}
-              placeholder="e.g., BANK001"
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              placeholder="bank@example.com"
+              autoComplete="username"
               className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-3 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
               required
             />
           </label>
 
           <label className="block text-sm font-semibold text-slate-700">
-            API Key
+            Password
             <input
               type="password"
-              value={apiKey}
-              onChange={e => setApiKey(e.target.value)}
-              placeholder="Your API key"
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              placeholder="Your password"
+              autoComplete="current-password"
               className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-3 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
               required
             />
@@ -77,10 +84,7 @@ export default function BankLoginPage() {
         </form>
 
         <p className="mt-4 text-center text-sm text-slate-500">
-          Don&apos;t have bank credentials?{' '}
-          <button type="button" onClick={() => router.push('/')} className="inline-flex min-h-[28px] items-center font-semibold text-indigo-600 hover:text-indigo-700">
-            Back to IdentityAI
-          </button>
+          Bank login credentials are created by an administrator.
         </p>
       </div>
     </Layout>

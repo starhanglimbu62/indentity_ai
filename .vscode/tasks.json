@@ -1,0 +1,29 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Django: Run server",
+      "type": "shell",
+      "command": "./env/bin/python manage.py runserver",
+      "group": "build",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Django: Apply migrations",
+      "type": "shell",
+      "command": "./env/bin/python manage.py migrate",
+      "problemMatcher": []
+    },
+    {
+      "label": "Django: Run tests",
+      "type": "shell",
+      "command": "./env/bin/python manage.py test",
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    }
+  ]
+}

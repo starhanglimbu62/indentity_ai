@@ -1,4 +1,5 @@
 import os
+import io
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
@@ -14,6 +15,7 @@ from apps.identity.services.nidmc import NIDMCService
 from apps.identity.services.ocr import OCRService
 from apps.identity.services.preprocessing import ImagePreprocessingService
 from apps.identity.services.validation import IdentityValidationService
+from django.test import override_settings
 
 
 class IdentityPipelineTests(TestCase):
@@ -230,3 +232,174 @@ class IdentityPipelineTests(TestCase):
 
         self.assertTrue(AuditEvent.objects.filter(event_type="DOCUMENT_DELETED").exists())
         self.assertTrue(AuditEvent.objects.filter(event_type="CREDENTIAL_CREATED").exists())
+
+
+class OCRProviderTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="ocr-user",
+            email="ocr-user@example.com",
+            password="StrongPass!123",
+        )
+
+    def test_document_text_provider_extracts_json_payload(self):
+        document = IdentityDocument.objects.create(
+            user=self.user,
+            document_file=SimpleUploadedFile(
+                "id.json.txt",
+                b'{"name":"Jane Doe","nid":"1234567890","dob":"1990-01-15","address":"Kathmandu"}',
+                content_type="text/plain",
+            ),
+            document_type="CITIZENSHIP",
+        )
+
+        with override_settings(IDENTITY_OCR_PROVIDER="document_text"):
+            data = OCRService.extract(document, document.document_file.path)
+
+        self.assertEqual(data["name"], "Jane Doe")
+        self.assertEqual(data["nid"], "1234567890")
+        self.assertEqual(data["dob"], "1990-01-15")
+        self.assertEqual(data["address"], "Kathmandu")
+        self.assertGreaterEqual(data["confidence"], 0.75)
+
+    def test_document_text_provider_extracts_key_value_text(self):
+        content = b"Name: Jane Doe\nNID Number: 1234567890\nDOB: 1990-01-15\nAddress: Kathmandu, Nepal\n"
+        document = IdentityDocument.objects.create(
+            user=self.user,
+            document_file=SimpleUploadedFile("scan.txt", content, content_type="text/plain"),
+            document_type="CITIZENSHIP",
+        )
+
+        with override_settings(IDENTITY_OCR_PROVIDER="document_text"):
+            data = OCRService.extract(document, document.document_file.path)
+
+        self.assertEqual(data["nid"], "1234567890")
+        self.assertEqual(data["dob"], "1990-01-15")
+        self.assertEqual(data["name"], "Jane Doe")
+        self.assertIn("Kathmandu", data["address"])
+        self.assertGreaterEqual(data["confidence"], 0.75)
+
+    def test_document_text_provider_returns_low_confidence_for_unreadable_binary(self):
+        document = IdentityDocument.objects.create(
+            user=self.user,
+            document_file=SimpleUploadedFile("scan.png", b"\x89PNG\r\n\x1a\n\x00\x00", content_type="image/png"),
+            document_type="CITIZENSHIP",
+        )
+
+        with override_settings(IDENTITY_OCR_PROVIDER="document_text"):
+            data = OCRService.extract(document, document.document_file.path)
+
+        self.assertIn("confidence", data)
+        self.assertLess(data["confidence"], 0.75)
+        self.assertIn("name", data)
+        self.assertIn("nid", data)
+        self.assertIn("dob", data)
+
+    def test_mock_provider_remains_available(self):
+        document = IdentityDocument.objects.create(
+            user=self.user,
+            document_file=SimpleUploadedFile("citizen.png", b"image-bytes", content_type="image/png"),
+            document_type="CITIZENSHIP",
+        )
+
+        with override_settings(IDENTITY_OCR_PROVIDER="mock"):
+            data = OCRService.extract(document)
+
+        self.assertEqual(data["nid"], "1234567890")
+        self.assertEqual(data["confidence"], 0.94)
+
+    def test_unknown_provider_falls_back_to_mock(self):
+        document = IdentityDocument.objects.create(
+            user=self.user,
+            document_file=SimpleUploadedFile("citizen.png", b"image-bytes", content_type="image/png"),
+            document_type="CITIZENSHIP",
+        )
+
+        with override_settings(IDENTITY_OCR_PROVIDER="does-not-exist"):
+            data = OCRService.extract(document)
+
+        self.assertEqual(data["nid"], "1234567890")
+
+    def test_tesseract_provider_is_used_when_runtime_is_available(self):
+        document = IdentityDocument.objects.create(
+            user=self.user,
+            document_file=SimpleUploadedFile("citizen.png", b"image-bytes", content_type="image/png"),
+            document_type="CITIZENSHIP",
+        )
+
+        with override_settings(IDENTITY_OCR_PROVIDER="tesseract"):
+            data = OCRService.extract(document)
+
+        self.assertEqual(data["provider"], "tesseract")
+
+    def test_tesseract_provider_extracts_identity_text_from_real_image(self):
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGB", (900, 450), "white")
+        draw = ImageDraw.Draw(image)
+        draw.text((40, 40), "Name: Jane Doe", fill="black")
+        draw.text((40, 110), "NID Number: 1234567890", fill="black")
+        draw.text((40, 180), "DOB: 1990-01-15", fill="black")
+        draw.text((40, 250), "Address: Kathmandu, Nepal", fill="black")
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+
+        document = IdentityDocument.objects.create(
+            user=self.user,
+            document_file=SimpleUploadedFile(
+                "identity.png",
+                buffer.getvalue(),
+                content_type="image/png",
+            ),
+            document_type="CITIZENSHIP",
+        )
+
+        with override_settings(IDENTITY_OCR_PROVIDER="tesseract"):
+            data = OCRService.extract(document, document.document_file.path)
+
+        self.assertEqual(data["provider"], "tesseract")
+        self.assertEqual(data["nid"], "1234567890")
+        self.assertEqual(data["dob"], "1990-01-15")
+        self.assertIn("Jane Doe", data["name"])
+        self.assertGreaterEqual(data["confidence"], 0.75)
+
+    def test_document_text_provider_works_through_identity_pipeline(self):
+        # JSON payload embedded in an uploaded document file (deterministic/local OCR mode).
+        document = IdentityDocument.objects.create(
+            user=self.user,
+            document_file=SimpleUploadedFile(
+                "id.png",
+                b'{"name":"Jane Doe","nid":"1234567890","dob":"1990-01-15","address":"Kathmandu"}',
+                content_type="image/png",
+            ),
+            document_type="CITIZENSHIP",
+        )
+
+        with override_settings(IDENTITY_OCR_PROVIDER="document_text"):
+            credential = IdentityService.process_document(document)
+
+        document.refresh_from_db()
+        self.user.refresh_from_db()
+        self.assertIsNotNone(credential)
+        self.assertEqual(document.status, VerificationStatus.VERIFIED)
+        self.assertEqual(document.extracted_nid, "1234567890")
+        self.assertEqual(str(document.extracted_dob), "1990-01-15")
+        self.assertTrue(self.user.is_identity_verified)
+
+    def test_document_text_provider_fails_safely_for_unreadable_scan(self):
+        document = IdentityDocument.objects.create(
+            user=self.user,
+            document_file=SimpleUploadedFile(
+                "scan.png",
+                b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR",
+                content_type="image/png",
+            ),
+            document_type="CITIZENSHIP",
+        )
+
+        with override_settings(IDENTITY_OCR_PROVIDER="document_text"):
+            with self.assertRaises(ValueError):
+                IdentityService.process_document(document)
+
+        document.refresh_from_db()
+        self.assertEqual(document.status, VerificationStatus.FAILED)
