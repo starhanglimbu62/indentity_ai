@@ -11,6 +11,18 @@ class IdentityFailureAnalysisService:
         nid = str(metadata.get("nid", "")).strip()
         confidence = float(metadata.get("confidence", 0.0) or 0.0)
 
+        reason_lower = normalized_reason.lower()
+        if (
+            "legal name" in reason_lower
+            or "already linked to another account" in reason_lower
+        ):
+            # Ownership failures are clear on their own and must never retry blindly.
+            return {
+                "reason": normalized_reason,
+                "recommendation": normalized_reason,
+                "recoverable": False,
+            }
+
         invalid_nid = not nid or "invalid" in nid.lower()
         low_confidence = confidence < 0.75
 

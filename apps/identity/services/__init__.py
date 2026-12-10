@@ -10,6 +10,7 @@ from .extraction import IdentityExtractionService
 from .failure_analysis import IdentityFailureAnalysisService
 from .nidmc import NIDMCService
 from .ocr import OCRService
+from .ownership import IdentityOwnershipService
 from .preprocessing import ImagePreprocessingService
 from .validation import IdentityValidationService
 
@@ -63,6 +64,9 @@ class IdentityService:
             )
             IdentityService._mark_failed(document, failure_analysis, extracted=None)
             raise ValueError(failure_analysis["recommendation"]) from exc
+        finally:
+            # The preprocessed copy is only needed for OCR; never keep it on disk.
+            ImagePreprocessingService.cleanup_preprocessed(prepared_path)
 
         try:
             validated = IdentityValidationService.validate(extracted)
@@ -75,6 +79,26 @@ class IdentityService:
                 },
             )
             IdentityService._mark_failed(document, failure_analysis, extracted=extracted)
+            raise ValueError(failure_analysis["recommendation"]) from exc
+
+        try:
+            IdentityOwnershipService.assert_name_matches(
+                document.user,
+                validated["name"],
+            )
+            IdentityOwnershipService.assert_nid_is_available(
+                document,
+                validated["nid"],
+            )
+        except ValueError as exc:
+            failure_analysis = IdentityFailureAnalysisService.analyze(
+                str(exc),
+                {
+                    "nid": validated["nid"],
+                    "confidence": validated.get("confidence", 0.0),
+                },
+            )
+            IdentityService._mark_failed(document, failure_analysis, extracted=validated)
             raise ValueError(failure_analysis["recommendation"]) from exc
 
         AuditService.record_event(

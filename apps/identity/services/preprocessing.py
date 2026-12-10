@@ -5,6 +5,28 @@ from apps.identity.models import IdentityDocument
 
 class ImagePreprocessingService:
     @staticmethod
+    def cleanup_preprocessed(prepared_path) -> None:
+        """Remove an OCR-only preprocessed image once extraction is done.
+
+        The path is only deleted when it lives in a ``preprocessed`` directory,
+        so callers that fall back to the original upload never lose the raw file
+        before ``DocumentHandlingService`` handles it.
+        """
+        if not prepared_path:
+            return
+
+        directory = os.path.dirname(os.path.abspath(prepared_path))
+        if os.path.basename(directory) != "preprocessed":
+            return
+
+        try:
+            os.remove(prepared_path)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            pass
+
+    @staticmethod
     def preprocess(document: IdentityDocument):
         if not document.document_file or not document.document_file.name:
             return None

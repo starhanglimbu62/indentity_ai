@@ -1,6 +1,12 @@
-import os
 import io
+import json
+import os
+import shutil
+import tempfile
+from pathlib import Path
 
+from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -18,12 +24,71 @@ from apps.identity.services.validation import IdentityValidationService
 from django.test import override_settings
 
 
-class IdentityPipelineTests(TestCase):
+class TemporaryMediaRootMixin:
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._media_root = tempfile.mkdtemp(prefix="identityai-media-")
+        cls._media_override = override_settings(MEDIA_ROOT=cls._media_root)
+        cls._media_override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._media_override.disable()
+        shutil.rmtree(cls._media_root, ignore_errors=True)
+        super().tearDownClass()
+
+
+class IdentityPipelineTests(TemporaryMediaRootMixin, TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
             username="alice",
             email="alice@example.com",
             password="StrongPass!123",
+            first_name="Alice Example",
+        )
+
+    @staticmethod
+    def _png_bytes():
+        from PIL import Image
+
+        buffer = io.BytesIO()
+        Image.new("RGB", (300, 200), "white").save(buffer, format="PNG")
+        return buffer.getvalue()
+
+    @staticmethod
+    def _preprocessed_path(document):
+        return (
+            Path(settings.MEDIA_ROOT)
+            / "identity_documents"
+            / "preprocessed"
+            / f"{document.id}.jpg"
+        )
+
+    def _text_document(
+        self,
+        *,
+        user=None,
+        name="Alice Example",
+        nid="1234567890",
+        dob="1990-01-15",
+    ):
+        payload = json.dumps(
+            {
+                "name": name,
+                "nid": nid,
+                "dob": dob,
+                "address": "Kathmandu",
+            }
+        ).encode("utf-8")
+        return IdentityDocument.objects.create(
+            user=user or self.user,
+            document_file=SimpleUploadedFile(
+                "id.png",
+                payload,
+                content_type="image/png",
+            ),
+            document_type="CITIZENSHIP",
         )
 
     def test_valid_upload(self):
@@ -196,6 +261,144 @@ class IdentityPipelineTests(TestCase):
         document.refresh_from_db()
         self.assertFalse(document.document_file.name)
 
+    def test_preprocessing_creates_preprocessed_image(self):
+        document = IdentityDocument.objects.create(
+            user=self.user,
+            document_file=SimpleUploadedFile(
+                "citizen.png",
+                self._png_bytes(),
+                content_type="image/png",
+            ),
+            document_type="CITIZENSHIP",
+        )
+
+        prepared_path = ImagePreprocessingService.preprocess(document)
+
+        self.assertTrue(Path(prepared_path).exists())
+
+    def test_preprocessed_image_is_deleted_after_successful_verification(self):
+        document = IdentityDocument.objects.create(
+            user=self.user,
+            document_file=SimpleUploadedFile(
+                "citizen.png",
+                self._png_bytes(),
+                content_type="image/png",
+            ),
+            document_type="CITIZENSHIP",
+        )
+
+        with override_settings(IDENTITY_OCR_PROVIDER="mock"):
+            IdentityService.process_document(document)
+
+        document.refresh_from_db()
+        self.assertEqual(document.status, VerificationStatus.VERIFIED)
+        self.assertFalse(self._preprocessed_path(document).exists())
+
+    def test_preprocessed_image_is_deleted_after_failed_verification(self):
+        document = IdentityDocument.objects.create(
+            user=self.user,
+            document_file=SimpleUploadedFile(
+                "citizen.png",
+                self._png_bytes(),
+                content_type="image/png",
+            ),
+            document_type="CITIZENSHIP",
+        )
+
+        # document_text cannot read identity fields from a real PNG, so it fails safely.
+        with override_settings(IDENTITY_OCR_PROVIDER="document_text"):
+            with self.assertRaises(ValueError):
+                IdentityService.process_document(document)
+
+        document.refresh_from_db()
+        self.assertEqual(document.status, VerificationStatus.FAILED)
+        self.assertFalse(self._preprocessed_path(document).exists())
+
+    def test_same_nid_cannot_be_reused_by_another_account(self):
+        first_document = IdentityDocument.objects.create(
+            user=self.user,
+            document_file=SimpleUploadedFile(
+                "citizen.png",
+                self._png_bytes(),
+                content_type="image/png",
+            ),
+            document_type="CITIZENSHIP",
+        )
+        with override_settings(IDENTITY_OCR_PROVIDER="mock"):
+            IdentityService.process_document(first_document)
+
+        other_user = User.objects.create_user(
+            username="bob",
+            email="bob@example.com",
+            password="StrongPass!123",
+            first_name="Bob Example",
+        )
+        second_document = IdentityDocument.objects.create(
+            user=other_user,
+            document_file=SimpleUploadedFile(
+                "citizen.png",
+                self._png_bytes(),
+                content_type="image/png",
+            ),
+            document_type="CITIZENSHIP",
+        )
+
+        with override_settings(IDENTITY_OCR_PROVIDER="mock"):
+            with self.assertRaisesMessage(ValueError, "already linked to another account"):
+                IdentityService.process_document(second_document)
+
+        second_document.refresh_from_db()
+        self.assertEqual(second_document.status, VerificationStatus.FAILED)
+        self.assertFalse(
+            VerifiableCredential.objects.filter(user=other_user).exists()
+        )
+
+    def test_same_user_can_reverify_with_same_nid(self):
+        for _ in range(2):
+            document = IdentityDocument.objects.create(
+                user=self.user,
+                document_file=SimpleUploadedFile(
+                    "citizen.png",
+                    self._png_bytes(),
+                    content_type="image/png",
+                ),
+                document_type="CITIZENSHIP",
+            )
+            with override_settings(IDENTITY_OCR_PROVIDER="mock"):
+                credential = IdentityService.process_document(document)
+
+            self.assertIsNotNone(credential)
+
+        self.assertEqual(
+            VerifiableCredential.objects.filter(user=self.user).count(),
+            2,
+        )
+
+    def test_document_name_must_match_account_legal_name(self):
+        document = self._text_document(name="Mallory Fraud")
+
+        with override_settings(IDENTITY_OCR_PROVIDER="document_text"):
+            with self.assertRaisesMessage(ValueError, "does not match the legal name"):
+                IdentityService.process_document(document)
+
+        document.refresh_from_db()
+        self.assertEqual(document.status, VerificationStatus.FAILED)
+        self.assertFalse(
+            VerifiableCredential.objects.filter(user=self.user).exists()
+        )
+
+    def test_document_name_match_ignores_case_and_spacing(self):
+        document = self._text_document(name="   alice   EXAMPLE  ")
+
+        with override_settings(IDENTITY_OCR_PROVIDER="document_text"):
+            credential = IdentityService.process_document(document)
+
+        self.assertIsNotNone(credential)
+        self.assertEqual(
+            VerifiableCredential.objects.filter(user=self.user).count(),
+            1,
+        )
+
     def test_preprocessing_service_handles_invalid_images(self):
         """Test that preprocessing gracefully handles non-image files."""
         document = IdentityDocument.objects.create(
@@ -234,12 +437,13 @@ class IdentityPipelineTests(TestCase):
         self.assertTrue(AuditEvent.objects.filter(event_type="CREDENTIAL_CREATED").exists())
 
 
-class OCRProviderTests(TestCase):
+class OCRProviderTests(TemporaryMediaRootMixin, TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
             username="ocr-user",
             email="ocr-user@example.com",
             password="StrongPass!123",
+            first_name="Jane Doe",
         )
 
     def test_document_text_provider_extracts_json_payload(self):
@@ -308,17 +512,19 @@ class OCRProviderTests(TestCase):
         self.assertEqual(data["nid"], "1234567890")
         self.assertEqual(data["confidence"], 0.94)
 
-    def test_unknown_provider_falls_back_to_mock(self):
+    def test_unknown_provider_fails_closed(self):
         document = IdentityDocument.objects.create(
             user=self.user,
             document_file=SimpleUploadedFile("citizen.png", b"image-bytes", content_type="image/png"),
             document_type="CITIZENSHIP",
         )
 
-        with override_settings(IDENTITY_OCR_PROVIDER="does-not-exist"):
-            data = OCRService.extract(document)
-
-        self.assertEqual(data["nid"], "1234567890")
+        with override_settings(IDENTITY_OCR_PROVIDER="tesserac"):
+            with self.assertRaisesMessage(
+                ImproperlyConfigured,
+                "Unknown IDENTITY_OCR_PROVIDER",
+            ):
+                OCRService.extract(document)
 
     def test_tesseract_provider_is_used_when_runtime_is_available(self):
         document = IdentityDocument.objects.create(
@@ -385,6 +591,27 @@ class OCRProviderTests(TestCase):
         self.assertEqual(document.extracted_nid, "1234567890")
         self.assertEqual(str(document.extracted_dob), "1990-01-15")
         self.assertTrue(self.user.is_identity_verified)
+
+    def test_document_text_provider_does_not_substitute_account_name(self):
+        document = IdentityDocument.objects.create(
+            user=self.user,
+            document_file=SimpleUploadedFile(
+                "id.png",
+                b'{"name":"","nid":"1234567890","dob":"1990-01-15","address":"Kathmandu"}',
+                content_type="image/png",
+            ),
+            document_type="CITIZENSHIP",
+        )
+
+        with override_settings(IDENTITY_OCR_PROVIDER="document_text"):
+            with self.assertRaises(ValueError):
+                IdentityService.process_document(document)
+
+        document.refresh_from_db()
+        self.assertEqual(document.status, VerificationStatus.FAILED)
+        self.assertFalse(
+            VerifiableCredential.objects.filter(user=self.user).exists()
+        )
 
     def test_document_text_provider_fails_safely_for_unreadable_scan(self):
         document = IdentityDocument.objects.create(

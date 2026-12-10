@@ -4,6 +4,7 @@ import re
 from typing import Any
 
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 
 from apps.identity.models import IdentityDocument
 
@@ -159,7 +160,7 @@ class DocumentTextOCRProvider:
 
         parsed = _parse_structured_text(text) if text else {"name": "", "nid": "", "dob": None, "address": ""}
 
-        name = parsed.get("name") or document.user.get_full_name() or document.user.username or ""
+        name = parsed.get("name") or ""
         nid = parsed.get("nid") or ""
         dob = parsed.get("dob")
         address = parsed.get("address") or ""
@@ -175,8 +176,7 @@ class DocumentTextOCRProvider:
         else:
             confidence = 0.20
 
-        # If name came only from user profile and text didn't contain identity fields,
-        # keep confidence low to avoid false positives on unreadable scans.
+        # No extracted text means no usable OCR result; keep confidence low.
         if not text.strip():
             confidence = min(confidence, 0.20)
 
@@ -331,6 +331,14 @@ _PROVIDERS = {
 class OCRService:
     @staticmethod
     def extract(document: IdentityDocument, file_path=None) -> dict:
-        provider_name = str(getattr(settings, "IDENTITY_OCR_PROVIDER", "mock") or "mock").strip().lower()
-        provider = _PROVIDERS.get(provider_name, MockOCRProvider)
+        provider_name = str(
+            getattr(settings, "IDENTITY_OCR_PROVIDER", "mock")
+        ).strip().lower()
+        provider = _PROVIDERS.get(provider_name)
+        if provider is None:
+            supported = ", ".join(sorted(_PROVIDERS))
+            raise ImproperlyConfigured(
+                f"Unknown IDENTITY_OCR_PROVIDER: {provider_name!r}. "
+                f"Supported values: {supported}."
+            )
         return provider.extract(document, file_path=file_path)
