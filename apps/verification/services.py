@@ -6,7 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.identity.models import CredentialStatus, VerificationStatus
-from apps.identity.services.commitment import credential_secret
+from apps.identity.services.commitment import credential_commitment, credential_secret
 from apps.identity.services.zk_claims import CLAIM_AGE_OVER_18
 
 from .models import (
@@ -18,6 +18,16 @@ from apps.audit.services import AuditService
 from apps.common.exceptions import InvalidStateTransition
 from apps.identity.services.zk_challenge import encode_challenge
 from apps.identity.services.zk_challenge import generate_challenge
+
+
+def _dob_timestamp(dob):
+    return int(
+        datetime.combine(
+            dob,
+            datetime.min.time(),
+            tzinfo=datetime_timezone.utc,
+        ).timestamp()
+    )
 
 
 def _normalize_public_signals(public_signals):
@@ -240,13 +250,7 @@ class VerificationService:
                     update_fields=["challenge", "challenge_expires_at"]
                 )
 
-        dob_ts = int(
-            datetime.combine(
-                document.extracted_dob,
-                datetime.min.time(),
-                tzinfo=datetime_timezone.utc,
-            ).timestamp()
-        )
+        dob_ts = _dob_timestamp(document.extracted_dob)
         current_ts = int(now.timestamp())
         from apps.identity.services.zk_prover import Prover
 
@@ -333,7 +337,7 @@ class VerificationService:
         with transaction.atomic():
             verification_request = (
                 VerificationRequest.objects.select_for_update()
-                .select_related("credential", "user")
+                .select_related("credential__source_document", "user")
                 .get(pk=verification_request.pk)
             )
             if (
@@ -359,7 +363,30 @@ class VerificationService:
             if credential.expires_at and timezone.now() >= credential.expires_at:
                 raise InvalidStateTransition("Credential is expired.")
 
+            document = credential.source_document
+            if (
+                document is None
+                or document.user_id != verification_request.user_id
+                or document.status != VerificationStatus.VERIFIED
+                or document.extracted_dob is None
+            ):
+                raise InvalidStateTransition(
+                    "A verified source document with a date of birth is required."
+                )
+
             public_signals = _normalize_public_signals(public_signals)
+            expected_commitment = credential_commitment(
+                credential.credential_hash,
+                _dob_timestamp(document.extracted_dob),
+            )
+            sent_commitment = public_signals.get("credential_commitment")
+            if (
+                sent_commitment is None
+                or str(sent_commitment) == ""
+                or str(sent_commitment) != str(expected_commitment)
+            ):
+                raise ValueError("Proof is not bound to this credential.")
+
             challenge = verification_request.challenge
             challenge_expires_at = verification_request.challenge_expires_at
             sent_challenge = public_signals.get("challenge")

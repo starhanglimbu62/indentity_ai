@@ -251,3 +251,69 @@ class ZKPIntegrationTests(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("verified source document", response.data["error"])
+
+    def test_proof_with_different_dob_is_rejected(self):
+        self.attach_verified_source_document()
+        request_id, challenge = self.create_request()
+        self.approve_request(request_id)
+        proof = self.generate_age_proof(
+            request_id,
+            challenge,
+            dob_ts=self._dob_ts(date(1991, 1, 15)),
+        )
+
+        response = self.submit_proof(request_id, proof)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("not bound", response.data["error"].lower())
+
+    def test_proof_from_another_credential_is_rejected(self):
+        self.attach_verified_source_document()
+        other_credential = VerifiableCredential.objects.create(
+            user=self.user,
+            credential_hash="other-proof-credential-hash",
+            expires_at=timezone.now() + timedelta(days=30),
+        )
+        # Keep the request bound to self.credential; the request selects the
+        # newest active credential by issued_at.
+        VerifiableCredential.objects.filter(pk=other_credential.pk).update(
+            issued_at=timezone.now() - timedelta(days=1)
+        )
+        request_id, challenge = self.create_request()
+        self.approve_request(request_id)
+        proof = self.generate_age_proof(
+            request_id,
+            challenge,
+            credential=other_credential,
+        )
+
+        response = self.submit_proof(request_id, proof)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("not bound", response.data["error"].lower())
+
+    def test_proof_with_manipulated_commitment_is_rejected(self):
+        self.attach_verified_source_document()
+        request_id, challenge = self.create_request()
+        self.approve_request(request_id)
+        proof = self.generate_age_proof(request_id, challenge)
+        proof["publicSignals"][4] = "0"
+
+        response = self.submit_proof(request_id, proof)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("not bound", response.data["error"].lower())
+
+    def test_bank_verification_requires_verified_source_document(self):
+        request_id, challenge = self.create_request()
+        self.approve_request(request_id)
+        proof = self.generate_age_proof(
+            request_id,
+            challenge,
+            dob_ts=int(timezone.now().timestamp()) - AGE_THRESHOLD_SECONDS - 1000,
+        )
+
+        response = self.submit_proof(request_id, proof)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("verified source document", response.data["error"])

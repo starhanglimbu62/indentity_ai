@@ -199,7 +199,7 @@ class VerifyRequestView(APIView):
         except (InvalidStateTransition, ValueError) as exc:
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
-        return Response({"verified": True, "claim": "AGE_OVER_18", "timestamp": verification_request.verified_at, "verification_id": verification_request.id})
+        return Response({"verified": True, "claim": verification_request.claim, "timestamp": verification_request.verified_at, "verification_id": verification_request.id})
 
 
 class ListVerificationRequestsView(APIView):
