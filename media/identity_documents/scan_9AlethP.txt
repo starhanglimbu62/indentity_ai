@@ -1,4 +1,0 @@
-Name: Jane Doe
-NID Number: 1234567890
-DOB: 1990-01-15
-Address: Kathmandu, Nepal

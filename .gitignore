@@ -1,11 +1,23 @@
 node_modules/
 frontend/node_modules/
 
-# Python virtual environment
+# Python virtual environment and bytecode
 env/
 venv/
 .venv/
+__pycache__/
+*.py[cod]
 
+# Environment files (keep examples tracked)
 .env
 .env.*
 !.env.example
+!**/.env.example
+
+# Local database and uploaded media
+db.sqlite3
+*.sqlite3
+media/
+
+# Next.js build output
+frontend/.next/
