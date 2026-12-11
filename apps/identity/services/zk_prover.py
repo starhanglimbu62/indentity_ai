@@ -30,15 +30,16 @@ def _call_node_prover(witness: Dict[str, Any]) -> Dict[str, Any]:
 
 class Prover:
     @staticmethod
-    def generate_age_proof(credential_id: str, dob_ts: int, verification_request_id: str, challenge: str, current_ts: int) -> Dict[str, Any]:
+    def generate_age_proof(credential_secret: int, dob_ts: int, verification_request_id: str, challenge: str, current_ts: int) -> Dict[str, Any]:
         """Generates a proof for AGE_OVER_18.
 
         dob_ts and current_ts are integers (seconds since epoch).
+        credential_secret is the field element derived from the credential hash.
         This function will not persist the witness; it will pass the witness to the prover process and
         return the resulting proof object.
         """
         witness = {
-            "credential_id": str(credential_id),
+            "credential_secret": str(int(credential_secret)),
             "dob_ts": int(dob_ts),
             "verification_request_id": str(verification_request_id),
             "challenge": str(challenge),

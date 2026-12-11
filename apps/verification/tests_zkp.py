@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone as datetime_timezone
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -13,6 +13,7 @@ from apps.identity.models import (
     VerificationStatus,
     VerifiableCredential,
 )
+from apps.identity.services.commitment import credential_commitment, credential_secret
 from apps.identity.services.zk_prover import Prover
 from apps.identity.services.zk_verifier import Verifier
 from apps.verification.models import VerificationRequestStatus
@@ -60,16 +61,32 @@ class ZKPIntegrationTests(TestCase):
         self.assertEqual(challenge_response.status_code, 200)
         return request_id, challenge_response.data["challenge"]
 
-    def generate_age_proof(self, request_id, challenge):
+    @staticmethod
+    def _dob_ts(dob):
+        return int(
+            datetime.combine(
+                dob,
+                datetime.min.time(),
+                tzinfo=datetime_timezone.utc,
+            ).timestamp()
+        )
+
+    def generate_age_proof(self, request_id, challenge, *, dob_ts=None, credential=None):
         current_ts = int(timezone.now().timestamp())
-        proof = Prover.generate_age_proof(
-            credential_id=str(self.credential.id),
-            dob_ts=current_ts - AGE_THRESHOLD_SECONDS - 1000,
+        credential = credential or self.credential
+        if dob_ts is None:
+            source_document = self.credential.source_document
+            if source_document is None or source_document.extracted_dob is None:
+                raise AssertionError("A verified source document is required.")
+            dob_ts = self._dob_ts(source_document.extracted_dob)
+
+        return Prover.generate_age_proof(
+            credential_secret=credential_secret(credential.credential_hash),
+            dob_ts=dob_ts,
             verification_request_id=str(request_id),
             challenge=challenge,
             current_ts=current_ts,
         )
-        return proof
 
     def approve_request(self, request_id):
         self.client.credentials()
@@ -103,7 +120,25 @@ class ZKPIntegrationTests(TestCase):
             format="json",
         )
 
+    def test_prover_exposes_credential_commitment(self):
+        self.attach_verified_source_document()
+        request_id, challenge = self.create_request()
+
+        proof = self.generate_age_proof(request_id, challenge)
+
+        self.assertEqual(len(proof["publicSignals"]), 5)
+        self.assertEqual(
+            str(proof["publicSignals"][4]),
+            str(
+                credential_commitment(
+                    self.credential.credential_hash,
+                    self._dob_ts(self.credential.source_document.extracted_dob),
+                )
+            ),
+        )
+
     def test_valid_age_proof_is_cryptographically_verified(self):
+        self.attach_verified_source_document()
         request_id, challenge = self.create_request()
         self.approve_request(request_id)
         proof = self.generate_age_proof(request_id, challenge)
@@ -115,6 +150,7 @@ class ZKPIntegrationTests(TestCase):
         self.assertIsNotNone(response.data["timestamp"])
 
     def test_wrong_challenge_is_rejected_before_proof_verification(self):
+        self.attach_verified_source_document()
         request_id, challenge = self.create_request()
         self.approve_request(request_id)
         proof = self.generate_age_proof(request_id, challenge)
@@ -125,6 +161,7 @@ class ZKPIntegrationTests(TestCase):
         self.assertEqual(response.status_code, 400)
 
     def test_verification_without_consent_is_rejected(self):
+        self.attach_verified_source_document()
         request_id, challenge = self.create_request()
         proof = self.generate_age_proof(request_id, challenge)
 
@@ -133,6 +170,7 @@ class ZKPIntegrationTests(TestCase):
         self.assertEqual(response.status_code, 400)
 
     def test_changed_request_signal_is_rejected(self):
+        self.attach_verified_source_document()
         request_id, challenge = self.create_request()
         self.approve_request(request_id)
         proof = self.generate_age_proof(request_id, challenge)
@@ -151,6 +189,7 @@ class ZKPIntegrationTests(TestCase):
                 Verifier.verify_age_proof("test-request", {}, [])
 
     def test_request_transitions_only_after_successful_proof(self):
+        self.attach_verified_source_document()
         request_id, challenge = self.create_request()
         self.approve_request(request_id)
         proof = self.generate_age_proof(request_id, challenge)

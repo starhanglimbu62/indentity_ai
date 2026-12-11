@@ -15,6 +15,7 @@ def _as_public_signals_array(public_signals):
             str(public_signals.get('verification_request_id', '')),
             str(public_signals.get('claim_id', '')),
             str(public_signals.get('challenge', '')),
+            str(public_signals.get('credential_commitment', '')),
         ]
 
     return [str(public_signals)]

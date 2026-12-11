@@ -6,6 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.identity.models import CredentialStatus, VerificationStatus
+from apps.identity.services.commitment import credential_secret
 from apps.identity.services.zk_claims import CLAIM_AGE_OVER_18
 
 from .models import (
@@ -25,14 +26,18 @@ def _normalize_public_signals(public_signals):
         return public_signals
 
     if isinstance(public_signals, list):
-        if len(public_signals) != 4:
-            raise ValueError('Public signals list must include current_ts, verification_request_id, claim_id, and challenge.')
+        if len(public_signals) != 5:
+            raise ValueError(
+                'Public signals list must include current_ts, verification_request_id, '
+                'claim_id, challenge, and credential_commitment.'
+            )
 
         return {
             'current_ts': public_signals[0],
             'verification_request_id': public_signals[1],
             'claim_id': public_signals[2],
             'challenge': public_signals[3],
+            'credential_commitment': public_signals[4],
         }
 
     if isinstance(public_signals, str):
@@ -247,7 +252,7 @@ class VerificationService:
 
         try:
             proof_bundle = Prover.generate_age_proof(
-                credential_id=str(credential.id),
+                credential_secret=credential_secret(credential.credential_hash),
                 dob_ts=dob_ts,
                 verification_request_id=str(verification_request.id),
                 challenge=challenge,
@@ -398,6 +403,7 @@ class VerificationService:
                 str(public_signals.get("verification_request_id", "")),
                 str(public_signals.get("claim_id", "")),
                 str(public_signals.get("challenge", "")),
+                str(public_signals.get("credential_commitment", "")),
             ]
             try:
                 verified = Verifier.verify_age_proof(
