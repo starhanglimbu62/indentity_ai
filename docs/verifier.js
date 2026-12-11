@@ -26,6 +26,7 @@ function readStdin() {
         verification_request_id: publicSignals[1],
         claim_id: publicSignals[2],
         challenge: publicSignals[3],
+        credential_commitment: publicSignals[4],
       };
     }
 
@@ -66,5 +67,6 @@ function _asArray(publicSignals, normalizedSignals) {
     String(normalizedSignals.verification_request_id ?? ''),
     String(normalizedSignals.claim_id ?? ''),
     String(normalizedSignals.challenge ?? ''),
+    String(normalizedSignals.credential_commitment ?? ''),
   ];
 }

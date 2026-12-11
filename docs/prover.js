@@ -31,6 +31,7 @@ async function run() {
 
     const circuitInput = {
         dob_ts: inputData.dob_ts,
+        credential_secret: inputData.credential_secret,
         current_ts: inputData.current_ts,
         challenge: encodeFieldElement(inputData.challenge),
         verification_request_id: encodeFieldElement(inputData.verification_request_id),

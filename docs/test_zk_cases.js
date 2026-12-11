@@ -16,8 +16,7 @@ function callProver(witness) {
   // Use the existing docs/prover.js wrapper which handles proofs or returns fallback artifacts.
   const proc = spawnSync('node', ['./docs/prover.js'], { input: JSON.stringify(witness), encoding: 'utf8' });
   if (proc.status !== 0) {
-    console.error('Prover failed:', proc.stderr);
-    process.exit(proc.status);
+    throw new Error(`Prover failed: ${proc.stderr}`);
   }
   return JSON.parse(proc.stdout);
 }
@@ -26,8 +25,7 @@ function callVerifier(proof, publicSignals) {
   const payload = { proof, publicSignals };
   const proc = spawnSync('node', ['./docs/verifier.js'], { input: JSON.stringify(payload), encoding: 'utf8' });
   if (proc.status !== 0) {
-    console.error('Verifier failed:', proc.stderr);
-    process.exit(proc.status);
+    throw new Error(`Verifier failed: ${proc.stderr}`);
   }
   return JSON.parse(proc.stdout);
 }
@@ -39,7 +37,7 @@ const EIGHTEEN_YEARS = 567648000; // seconds
 // Case 1: older than 18
 const dob_old = now - (EIGHTEEN_YEARS + 1000);
 const witness1 = {
-  credential_id: 'cred-1',
+  credential_secret: '12345',
   dob_ts: dob_old,
   verification_request_id: 'test-case-1',
   challenge: 'challenge-1',
@@ -48,13 +46,19 @@ const witness1 = {
 console.log('Case 1: generating proof for DOB older than 18');
 let out1 = callProver(witness1);
 console.log('Prover returned:', out1);
+if (out1.publicSignals.length !== 5) {
+  throw new Error(`Expected 5 public signals, got ${out1.publicSignals.length}`);
+}
 let res1 = callVerifier(out1.proof, out1.publicSignals);
 console.log('Verifier returned:', res1);
+if (res1.verified !== true) {
+  throw new Error('Expected the valid proof to verify');
+}
 
 // Case 2: younger than 18
 const dob_young = now - (EIGHTEEN_YEARS - 1000);
 const witness2 = {
-  credential_id: 'cred-2',
+  credential_secret: '23456',
   dob_ts: dob_young,
   verification_request_id: 'test-case-2',
   challenge: 'challenge-2',
@@ -74,7 +78,7 @@ try {
 console.log('Case 3: manipulated public timestamp - prover attempts to use future current_ts');
 const future_ts = now + 100000; // attacker-supplied timestamp (should be rejected by verifier protocol)
 const witness3 = {
-  credential_id: 'cred-3',
+  credential_secret: '34567',
   dob_ts: dob_old,
   verification_request_id: 'test-case-3',
   challenge: 'challenge-3',
