@@ -13,7 +13,8 @@ export function useRequireAuth(): boolean {
   useEffect(() => {
     if (typeof window === 'undefined') return
     if (!sessionStorage.getItem('access')) {
-      router.replace('/login')
+      const next = router.asPath
+      router.replace(`/login?next=${encodeURIComponent(next)}`)
       return
     }
     setReady(true)

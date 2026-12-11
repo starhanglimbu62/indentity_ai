@@ -20,7 +20,8 @@ export default function Login() {
       const resp: any = await login({ username: username.trim(), password })
       if (resp && resp.access) {
         setToken(resp.access)
-        router.push('/dashboard')
+        const next = typeof router.query.next === 'string' ? router.query.next : ''
+        router.push(next.startsWith('/') ? next : '/dashboard')
       } else {
         setError('Login failed')
       }

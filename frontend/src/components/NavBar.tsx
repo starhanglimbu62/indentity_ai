@@ -5,8 +5,9 @@ import { useAuth } from '../hooks/useAuth'
 
 const consumerLinks = [
   { href: '/dashboard', label: 'Dashboard' },
-  { href: '/credentials', label: 'Credentials' },
   { href: '/requests', label: 'Requests' },
+  { href: '/credentials', label: 'Credentials' },
+  { href: '/dashboard/notifications', label: 'Alerts' },
 ]
 
 const bankLinks = [

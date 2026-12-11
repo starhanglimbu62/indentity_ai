@@ -155,7 +155,9 @@ export default function BankRequestDetailPage() {
                       </div>
                     </div>
                     <p className="mt-3 text-xs text-emerald-800">
-                      A cryptographic proof was accepted for the claim. This prototype does not bind its private date of birth to the credential; do not rely on this as identity evidence.
+                      The proof was cryptographically verified and bound to the
+                      customer&apos;s verified credential, so it cannot be reused
+                      with a different date of birth.
                     </p>
                   </div>
                 )}

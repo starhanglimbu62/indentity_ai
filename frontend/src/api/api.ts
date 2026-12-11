@@ -63,6 +63,19 @@ export type BankRequestSummary = {
   verified_at: string | null;
 };
 
+export type VerificationRequestSummary = {
+  id: string;
+  bank: {
+    name: string;
+    bank_code: string;
+  };
+  claim: string;
+  status: BankRequestStatus;
+  created_at: string;
+  user_consented_at: string | null;
+  verified_at: string | null;
+};
+
 export type BankRequestDetail = BankRequestSummary;
 
 export type BankSearchResult = {
@@ -129,6 +142,22 @@ async function request<T>(
   }
 
   if (!response.ok) {
+    if (response.status === 401 && typeof window !== "undefined") {
+      if (bankAuth) {
+        sessionStorage.removeItem("bank");
+        sessionStorage.removeItem("bank_access");
+        sessionStorage.removeItem("bank_refresh");
+        sessionStorage.removeItem("bank_api_key");
+        window.location.assign("/bank/login");
+      } else if (auth) {
+        sessionStorage.removeItem("access");
+        const next = `${window.location.pathname}${window.location.search}`;
+        window.location.assign(
+          `/login?next=${encodeURIComponent(next)}`
+        );
+      }
+    }
+
     const error: ApiError = {
       status: response.status,
       data,
@@ -209,11 +238,14 @@ export async function markNotificationAsRead(id: string) {
   });
 }
 
-export async function getVerificationRequests() {
-  return request("/api/verification/requests/", {
-    method: "GET",
-    auth: true,
-  });
+export async function getVerificationRequests(): Promise<VerificationRequestSummary[]> {
+  return request<VerificationRequestSummary[]>(
+    "/api/verification/requests/",
+    {
+      method: "GET",
+      auth: true,
+    }
+  );
 }
 
 export async function getVerificationRequest(id: string) {
