@@ -74,6 +74,7 @@ from apps.identity.models import (
     IdentityDocument,
     VerifiableCredential,
 )
+from apps.identity.services.commitment import credential_secret
 from apps.verification.models import (
     VerificationRequest,
 )
@@ -514,7 +515,7 @@ def main() -> int:
     # Ensure the challenge issued by the bank is used and the prover
     # runs the node/snarkjs path by removing any fallback artifacts.
     from django.utils import timezone
-    from datetime import datetime
+    from datetime import datetime, timezone as datetime_timezone
     from apps.identity.services.zk_prover import Prover
 
     # Ensure we have the matching credential and DOB
@@ -543,13 +544,19 @@ def main() -> int:
         cleanup()
         return 1
 
-    dob_ts = int(datetime.combine(dob, datetime.min.time()).timestamp())
+    dob_ts = int(
+        datetime.combine(
+            dob,
+            datetime.min.time(),
+            tzinfo=datetime_timezone.utc,
+        ).timestamp()
+    )
     current_ts = int(timezone.now().timestamp())
 
     # Generate a fresh proof using the prover's configured build artifacts.
     try:
         proof_bundle = Prover.generate_age_proof(
-            credential_id=str(credential.id),
+            credential_secret=credential_secret(credential.credential_hash),
             dob_ts=dob_ts,
             verification_request_id=str(verification_request.id),
             challenge=challenge,
@@ -660,6 +667,94 @@ def main() -> int:
         "Verification result contains timestamp",
         bool(data.get("timestamp")),
         f"Response: {data}",
+    )
+
+    # ============================================================
+    # 9a. CREDENTIAL BINDING: DIFFERENT DOB IS REJECTED
+    # ============================================================
+
+    print()
+    print("9a. Credential Binding (different DOB)")
+    print("-" * 70)
+
+    # Create a fresh request so the already-verified request is untouched.
+    bound_response = client.post(
+        "/api/verification/request/",
+        {
+            "bank_code": BANK_CODE,
+            "user_id": user.id,
+            "claim": "AGE_OVER_18",
+        },
+        format="json",
+    )
+    assert_status(bound_response, 201, "Second verification request creation")
+    bound_request = (
+        VerificationRequest.objects
+        .filter(bank=bank, user=user)
+        .order_by("-created_at")
+        .first()
+    )
+
+    bound_challenge_response = client.post(
+        f"/api/verification/{bound_request.id}/challenge/"
+    )
+    assert_status(bound_challenge_response, 200, "Second challenge issuance")
+    bound_challenge = response_data(bound_challenge_response).get("challenge")
+
+    client.force_authenticate(user=None)
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {access_token}")
+    consent_response = client.post(
+        f"/api/verification/{bound_request.id}/consent/",
+        {"approved": True},
+        format="json",
+    )
+    assert_status(consent_response, 200, "Second user consent")
+
+    try:
+        mismatched_bundle = Prover.generate_age_proof(
+            credential_secret=credential_secret(credential.credential_hash),
+            dob_ts=dob_ts + 86400,
+            verification_request_id=str(bound_request.id),
+            challenge=bound_challenge,
+            current_ts=int(timezone.now().timestamp()),
+        )
+    except Exception as exc:
+        record_test(
+            "Mismatched-DOB proof generated",
+            False,
+            f"Prover failed: {exc}",
+        )
+        cleanup()
+        return 1
+
+    client.force_authenticate(user=None)
+    client.credentials(HTTP_X_BANK_API_KEY=bank_api_key)
+    mismatched_response = client.post(
+        f"/api/verification/{bound_request.id}/verify/",
+        data={
+            "proof": mismatched_bundle.get("proof"),
+            "publicSignals": mismatched_bundle.get("publicSignals"),
+        },
+        format="json",
+    )
+    assert_status(
+        mismatched_response,
+        400,
+        "Mismatched-DOB proof rejected",
+    )
+
+    record_test(
+        "Rejection reports proof not bound to credential",
+        "not bound"
+        in str(response_data(mismatched_response).get("error", "")).lower(),
+        f"Response: {response_data(mismatched_response)}",
+    )
+
+    bound_request.refresh_from_db()
+    record_test(
+        "Mismatched-DOB request was not verified",
+        bound_request.status != "VERIFIED",
+        f"Actual status: {bound_request.status}",
     )
 
     # ============================================================
