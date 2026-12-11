@@ -49,6 +49,7 @@ IdentityAI is currently in a working V0.4 prototype stage for privacy-preserving
 - [x] Implement the current V4 bank and request lifecycle hardening around the ZKP flow
 - [x] Establish the working AGE_OVER_18 proof pipeline in the repository
 - [x] Validate the proof lifecycle with automated Django tests
+- [x] Bind the AGE_OVER_18 proof to the credential's verified source DOB via a MiMC commitment
 
 Notes:
 - The repository already demonstrates the key cryptographic workflow for AGE_OVER_18 using Circom + SnarkJS (PLONK).
