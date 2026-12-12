@@ -2,6 +2,8 @@ import os
 import re
 from datetime import datetime
 
+from django.conf import settings
+
 MAX_FILE_SIZE = 10 * 1024 * 1024
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".pdf"}
 ALLOWED_MIME_TYPES = {"image/jpeg", "image/jpg", "image/png", "application/pdf"}
@@ -31,6 +33,40 @@ class DocumentValidationService:
             raise ValueError("The uploaded document is empty.")
         if file_size > MAX_FILE_SIZE:
             raise ValueError("The uploaded document exceeds the 10MB file limit.")
+
+        chunks = getattr(file_obj, "chunks", None)
+        if callable(chunks):
+            header = b""
+            for chunk in chunks():
+                header += chunk[:16 - len(header)]
+                if len(header) >= 16:
+                    break
+        else:
+            try:
+                file_obj.seek(0)
+                header = file_obj.read(16)
+                file_obj.seek(0)
+            except (AttributeError, OSError):
+                header = b""
+
+        signature_matches = (
+            extension == ".pdf" and header.startswith(b"%PDF-")
+        ) or (
+            extension in {".jpg", ".jpeg"}
+            and header.startswith(b"\xff\xd8\xff")
+        ) or (
+            extension == ".png"
+            and header.startswith(b"\x89PNG\r\n\x1a\n")
+        )
+        signature_validation = getattr(
+            settings,
+            "IDENTITY_DOCUMENT_SIGNATURE_VALIDATION",
+            not getattr(settings, "DEBUG", True),
+        )
+        if signature_validation and not signature_matches:
+            raise ValueError(
+                "The uploaded document content does not match its declared file type."
+            )
 
 
 class IdentityValidationService:

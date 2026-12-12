@@ -1,4 +1,5 @@
 from rest_framework import status
+from django.conf import settings
 from django.db.models import Prefetch, Q
 from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
@@ -313,6 +314,11 @@ class SearchUsersView(APIView):
     permission_classes = [IsBankPrincipal]
 
     def get(self, request):
+        if not getattr(settings, "BANK_SUBJECT_SEARCH_ENABLED", settings.DEBUG):
+            return Response(
+                {"error": "Bank subject search is disabled in production. Use an account ID supplied through an approved enrollment flow."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         query = request.query_params.get('q', '').strip()
 
         if not query or len(query) < 2:

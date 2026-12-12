@@ -66,6 +66,20 @@ class IdentityDocument(models.Model):
 
     def __str__(self):
         return f"{self.user.username} - {self.document_type}"
+
+
+class VerifiedIdentity(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="verified_identities",
+    )
+    nid = models.CharField(max_length=100, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.user.username} - verified identity"
     
 class CredentialStatus(models.TextChoices):
     ACTIVE = "ACTIVE", "Active"

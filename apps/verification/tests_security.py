@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 from django.utils import timezone
 
@@ -48,6 +48,7 @@ class VerificationSecurityTests(TestCase):
         self.assertEqual(resp.status_code, 201)
         self.assertIn('id', resp.data)
 
+    @override_settings(BANK_SUBJECT_SEARCH_ENABLED=True)
     def test_bank_user_search_returns_only_an_opaque_user_id(self):
         self.client.force_authenticate(user=self.staff)
 
@@ -56,6 +57,7 @@ class VerificationSecurityTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data, [{'id': str(self.user_b.id)}])
 
+    @override_settings(BANK_SUBJECT_SEARCH_ENABLED=True)
     def test_bank_user_search_excludes_bank_operators(self):
         operator = User.objects.create_user(
             username='bank-operator',

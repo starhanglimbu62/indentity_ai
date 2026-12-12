@@ -4,7 +4,20 @@ from django.conf import settings
 from django.db import models
 
 
+class AuditEventQuerySet(models.QuerySet):
+    def update(self, *args, **kwargs):
+        raise ValueError("Audit events are immutable.")
+
+    def delete(self):
+        raise ValueError("Audit events are immutable.")
+
+    def bulk_update(self, *args, **kwargs):
+        raise ValueError("Audit events are immutable.")
+
+
 class AuditEvent(models.Model):
+    objects = AuditEventQuerySet.as_manager()
+
     EVENT_TYPES = [
         ("DOCUMENT_UPLOADED", "Document uploaded"),
         ("OCR_STARTED", "OCR started"),
@@ -37,3 +50,11 @@ class AuditEvent(models.Model):
 
     def __str__(self):
         return f"{self.event_type} ({self.created_at})"
+
+    def save(self, *args, **kwargs):
+        if self.pk and AuditEvent.objects.filter(pk=self.pk).exists():
+            raise ValueError("Audit events are immutable.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Audit events are immutable.")

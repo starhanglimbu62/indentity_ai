@@ -1,6 +1,8 @@
 import unicodedata
 
-from apps.identity.models import IdentityDocument, VerificationStatus
+from django.db import IntegrityError, transaction
+
+from apps.identity.models import IdentityDocument, VerificationStatus, VerifiedIdentity
 
 
 NAME_MISMATCH_MESSAGE = (
@@ -37,13 +39,13 @@ class IdentityOwnershipService:
 
     @staticmethod
     def assert_nid_is_available(document: IdentityDocument, nid: str) -> None:
-        duplicate = (
-            IdentityDocument.objects.filter(
-                extracted_nid=nid,
-                status=VerificationStatus.VERIFIED,
-            )
-            .exclude(user_id=document.user_id)
-            .exists()
-        )
-        if duplicate:
+        try:
+            with transaction.atomic():
+                identity, created = VerifiedIdentity.objects.select_for_update().get_or_create(
+                    nid=nid,
+                    defaults={"user": document.user},
+                )
+                if not created and identity.user_id != document.user_id:
+                    raise ValueError(DUPLICATE_NID_MESSAGE)
+        except IntegrityError as exc:
             raise ValueError(DUPLICATE_NID_MESSAGE)

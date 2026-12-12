@@ -29,6 +29,10 @@ ALLOWED_HOSTS = [
 # Enforce SECRET_KEY presence in non-debug (production-like) runs
 if not DEBUG and not SECRET_KEY:
     raise ImproperlyConfigured("DJANGO_SECRET_KEY environment variable is required when DEBUG is False")
+if not DEBUG and (len(SECRET_KEY) < 50 or len(set(SECRET_KEY)) < 5):
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY must be long and random when DEBUG=False."
+    )
 
 # Provide a safe default for local development to avoid breaking tests/CI when explicitly DEBUG=True
 if DEBUG and not SECRET_KEY:
@@ -61,6 +65,7 @@ INSTALLED_APPS = [
 
     "corsheaders",
     "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",
 
     "apps.accounts",
     "apps.identity",
@@ -161,16 +166,39 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
     ),
+    "DEFAULT_THROTTLE_CLASSES": (
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ),
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "30/min",
+        "user": "120/min",
+    },
 }
 
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
 }
 
 AUTH_USER_MODEL = "accounts.User"
 TRUST_LEDGER_ADAPTER = os.getenv("TRUST_LEDGER_ADAPTER", "local").strip().lower()
+BANK_SUBJECT_SEARCH_ENABLED = (
+    os.getenv("BANK_SUBJECT_SEARCH_ENABLED", "True" if DEBUG else "False").lower()
+    == "true"
+)
+IDENTITY_NIDMC_PROVIDER = os.getenv("IDENTITY_NIDMC_PROVIDER", "mock").strip().lower()
+if not DEBUG:
+    raise ImproperlyConfigured(
+        "A real NIDMC provider is required; mock/provider-neutral mode is not production-supported."
+    )
+IDENTITY_DOCUMENT_SIGNATURE_VALIDATION = (
+    os.getenv("IDENTITY_DOCUMENT_SIGNATURE_VALIDATION", "True" if not DEBUG else "False").lower()
+    == "true"
+)
 
 # Identity / OCR
 # mock (default): deterministic demo OCR
@@ -180,6 +208,10 @@ TRUST_LEDGER_ADAPTER = os.getenv("TRUST_LEDGER_ADAPTER", "local").strip().lower(
 # See https://github.com/datalab-to/surya for backend setup. Configure the
 # backend with SURYA_INFERENCE_URL / SURYA_INFERENCE_BACKEND environment vars.
 IDENTITY_OCR_PROVIDER = os.getenv("IDENTITY_OCR_PROVIDER", "mock").strip().lower()
+if not DEBUG and IDENTITY_OCR_PROVIDER == "mock":
+    raise ImproperlyConfigured(
+        "IDENTITY_OCR_PROVIDER=mock is not allowed when DEBUG=False."
+    )
 IDENTITY_OCR_LANG = os.getenv("IDENTITY_OCR_LANG", "eng").strip()
 IDENTITY_OCR_PSM = os.getenv("IDENTITY_OCR_PSM", "6").strip()
 # Surya: limit PDF pages processed and control PDF render resolution.
@@ -202,6 +234,8 @@ if "test" in sys.argv:
 if "check" in sys.argv and "--deploy" in sys.argv:
     DEBUG = False
     SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
     SECURE_SSL_REDIRECT = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True

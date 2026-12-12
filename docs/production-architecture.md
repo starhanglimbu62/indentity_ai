@@ -1,6 +1,6 @@
 # Production Architecture (Target)
 
-**Status:** Proposed target; not implemented or production-ready.
+**Status:** Target architecture; several controls are implemented, but real external identity/KYC providers and production operations remain release prerequisites.
 
 ## Principles
 
