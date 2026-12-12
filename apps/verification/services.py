@@ -9,7 +9,9 @@ from apps.identity.models import CredentialStatus, VerificationStatus
 from apps.identity.services.commitment import credential_commitment, credential_secret
 from apps.identity.services.zk_claims import CLAIM_AGE_OVER_18
 
+from .consent_service import ConsentService
 from .models import (
+    ConsentDecision,
     VerificationRequest,
     VerificationRequestStatus,
 )
@@ -154,8 +156,12 @@ class VerificationService:
                     "Verification request is no longer pending and cannot be approved."
                 )
             else:
+                decision = ConsentService.record_decision(
+                    verification_request=verification_request,
+                    decision=ConsentDecision.Decision.APPROVED,
+                )
                 verification_request.status = VerificationRequestStatus.APPROVED
-                verification_request.user_consented_at = timezone.now()
+                verification_request.user_consented_at = decision.decided_at
                 update_fields = ["status", "user_consented_at"]
                 if (
                     not verification_request.challenge
@@ -175,7 +181,11 @@ class VerificationService:
                     event_type="VERIFICATION_REQUEST_APPROVED",
                     entity_type="verification_request",
                     entity_id=verification_request.id,
-                    metadata={"claim": verification_request.claim},
+                    metadata={
+                        "claim": verification_request.claim,
+                        "consent_decision_id": str(decision.id),
+                        "policy_version": decision.policy_version,
+                    },
                 )
         if expired:
             raise InvalidStateTransition("Verification request has expired.")
@@ -300,6 +310,10 @@ class VerificationService:
             elif verification_request.status != VerificationRequestStatus.PENDING:
                 raise InvalidStateTransition("Only pending requests can be denied.")
             else:
+                decision = ConsentService.record_decision(
+                    verification_request=verification_request,
+                    decision=ConsentDecision.Decision.DENIED,
+                )
                 verification_request.status = VerificationRequestStatus.DENIED
                 verification_request.save(update_fields=["status"])
                 AuditService.record_event(
@@ -307,7 +321,11 @@ class VerificationService:
                     event_type="VERIFICATION_REQUEST_DENIED",
                     entity_type="verification_request",
                     entity_id=verification_request.id,
-                    metadata={"claim": verification_request.claim},
+                    metadata={
+                        "claim": verification_request.claim,
+                        "consent_decision_id": str(decision.id),
+                        "policy_version": decision.policy_version,
+                    },
                 )
         if expired:
             raise InvalidStateTransition("Verification request has expired.")
