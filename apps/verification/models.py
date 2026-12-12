@@ -122,3 +122,55 @@ class VerificationRequest(models.Model):
 
     def __str__(self):
         return f"{self.bank.name} -> {self.user.username}"
+
+
+class ConsentDecision(models.Model):
+    class Decision(models.TextChoices):
+        APPROVED = "APPROVED", "Approved"
+        DENIED = "DENIED", "Denied"
+
+    class Source(models.TextChoices):
+        USER_PORTAL = "USER_PORTAL", "User portal"
+        LEGACY_BACKFILL = "LEGACY_BACKFILL", "Legacy backfill"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    verification_request = models.ForeignKey(
+        VerificationRequest,
+        on_delete=models.PROTECT,
+        related_name="consent_decisions",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="consent_decisions",
+    )
+    bank = models.ForeignKey(
+        Bank,
+        on_delete=models.CASCADE,
+        related_name="consent_decisions",
+    )
+    claim = models.CharField(max_length=100)
+    decision = models.CharField(max_length=20, choices=Decision.choices)
+    decided_at = models.DateTimeField()
+    policy_version = models.CharField(max_length=64)
+    policy_hash = models.CharField(max_length=64)
+    source = models.CharField(max_length=32, choices=Source.choices, default=Source.USER_PORTAL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-decided_at", "-created_at"]
+        indexes = [
+            models.Index(fields=["verification_request", "decision"]),
+            models.Index(fields=["policy_version"]),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError("Consent decisions are immutable.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Consent decisions cannot be deleted.")
+
+    def __str__(self):
+        return f"{self.decision} {self.verification_request_id}"
