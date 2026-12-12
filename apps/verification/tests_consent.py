@@ -1,5 +1,7 @@
+import importlib
 from datetime import timedelta
 
+from django.apps import apps as django_apps
 from django.db import DatabaseError, connection, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
@@ -381,3 +383,66 @@ class ConsentEnforcementTests(TestCase):
 
         with self.assertRaises(InvalidStateTransition):
             VerificationService.verify_request(self.request, proof={}, public_signals={})
+
+
+class ConsentBackfillTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="backfill-user",
+            email="backfill-user@example.com",
+            password="pass",
+        )
+        self.bank, _ = BankCredentialService.provision_bank(
+            name="Backfill Bank",
+            bank_code="BACKFILL",
+        )
+        self.credential = VerifiableCredential.objects.create(
+            user=self.user,
+            credential_hash="backfill-credential-hash",
+            expires_at=timezone.now() + timedelta(days=30),
+        )
+
+    def _request(self, *, status, consented_at):
+        return VerificationRequest.objects.create(
+            bank=self.bank,
+            user=self.user,
+            credential=self.credential,
+            claim="AGE_OVER_18",
+            status=status,
+            user_consented_at=consented_at,
+            expires_at=timezone.now() + timedelta(days=7),
+        )
+
+    def test_backfill_records_legacy_decision_for_approved_requests(self):
+        consented_at = timezone.now() - timedelta(days=1)
+        request = self._request(
+            status=VerificationRequestStatus.APPROVED,
+            consented_at=consented_at,
+        )
+        migration = importlib.import_module(
+            "apps.verification.migrations.0006_backfill_consent_decisions"
+        )
+
+        migration.backfill_consent_decisions(django_apps, None)
+
+        decision = ConsentDecision.objects.get(verification_request=request)
+        self.assertEqual(decision.decision, ConsentDecision.Decision.APPROVED)
+        self.assertEqual(decision.source, ConsentDecision.Source.LEGACY_BACKFILL)
+        self.assertEqual(decision.policy_version, "legacy-pre-ledger")
+        self.assertEqual(decision.policy_hash, "")
+        self.assertEqual(decision.decided_at, consented_at)
+
+    def test_backfill_skips_requests_without_consent_timestamp(self):
+        request = self._request(
+            status=VerificationRequestStatus.PENDING,
+            consented_at=None,
+        )
+        migration = importlib.import_module(
+            "apps.verification.migrations.0006_backfill_consent_decisions"
+        )
+
+        migration.backfill_consent_decisions(django_apps, None)
+
+        self.assertFalse(
+            ConsentDecision.objects.filter(verification_request=request).exists()
+        )
