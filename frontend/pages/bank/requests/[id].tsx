@@ -74,7 +74,7 @@ export default function BankRequestDetailPage() {
     }, BANK_REQUEST_POLL_INTERVAL_MS)
 
     return () => clearInterval(timer)
-  }, [fetchRequest, request?.status])
+  }, [fetchRequest, request])
 
   const styles = statusStyles(request?.status)
 

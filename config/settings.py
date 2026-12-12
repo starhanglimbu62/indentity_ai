@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     "apps.verification",
     "apps.banks",
     "apps.audit",
+    "apps.trust",
 ]
 
 
@@ -169,6 +170,7 @@ SIMPLE_JWT = {
 }
 
 AUTH_USER_MODEL = "accounts.User"
+TRUST_LEDGER_ADAPTER = os.getenv("TRUST_LEDGER_ADAPTER", "local").strip().lower()
 
 # Identity / OCR
 # mock (default): deterministic demo OCR

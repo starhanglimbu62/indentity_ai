@@ -5,7 +5,11 @@ from datetime import datetime, timedelta, timezone as datetime_timezone
 from django.db import transaction
 from django.utils import timezone
 
-from apps.identity.models import CredentialStatus, VerificationStatus
+from apps.identity.models import (
+    CredentialStatus,
+    VerificationStatus,
+    VerifiableCredential,
+)
 from apps.identity.services.commitment import credential_commitment, credential_secret
 from apps.identity.services.zk_claims import CLAIM_AGE_OVER_18
 
@@ -18,6 +22,7 @@ from .models import (
 
 from apps.audit.services import AuditService
 from apps.common.exceptions import InvalidStateTransition
+from apps.trust.services import BlockchainService
 from apps.identity.services.zk_challenge import encode_challenge
 from apps.identity.services.zk_challenge import generate_challenge
 
@@ -365,7 +370,9 @@ class VerificationService:
             if verification_request.claim != CLAIM_AGE_OVER_18:
                 raise InvalidStateTransition("Unsupported verification claim.")
 
-            credential = verification_request.credential
+            credential = VerifiableCredential.objects.select_for_update().get(
+                pk=verification_request.credential_id
+            )
             if (
                 credential.user_id != verification_request.user_id
                 or credential.status != CredentialStatus.ACTIVE
@@ -456,6 +463,12 @@ class VerificationService:
                 ) from exc
             if not verified:
                 raise ValueError("Proof verification failed.")
+
+            anchor = BlockchainService.anchor_summary(credential.credential_hash)
+            if anchor is not None and (
+                not anchor["valid"] or anchor["status"] == "REVOKED"
+            ):
+                raise InvalidStateTransition("Credential trust anchor is invalid.")
 
             verification_request.status = VerificationRequestStatus.VERIFIED
             verification_request.verified_at = timezone.now()

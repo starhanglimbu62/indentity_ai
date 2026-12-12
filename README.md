@@ -562,6 +562,20 @@ python manage.py migrate
 python manage.py check --deploy
 ```
 
+The trust ledger records credential issuance and revocation as an append-only
+local SHA-256 hash chain (`TRUST_LEDGER_ADAPTER=local`). After deploying the
+migration, anchor credentials that existed before the ledger was introduced:
+
+```bash
+python manage.py anchor_legacy_credentials
+```
+
+The command anchors active and expired credentials as issued, and revoked
+credentials as issued followed by revoked (`OTHER` reason). It is safe to rerun;
+already-issued credentials are skipped. A ledger write failure stops the
+command with a non-zero exit status. Check the resulting chain through the
+staff-only `/api/trust/chain/status/` endpoint.
+
 This configures PostgreSQL for production but does not copy data from the
 local `db.sqlite3` file. See [Security Status](#-security-status) before using
 the prototype with real identity information.

@@ -13,6 +13,8 @@ class AuditEvent(models.Model):
         ("IDENTITY_CHECK_COMPLETED", "Identity check completed"),
         ("IDENTITY_VERIFICATION_FAILED", "Identity verification failed"),
         ("CREDENTIAL_CREATED", "Credential created"),
+        ("CREDENTIAL_ANCHORED", "Credential anchored"),
+        ("CREDENTIAL_REVOKED", "Credential revoked"),
         ("DOCUMENT_DELETED", "Document deleted"),
     ]
 

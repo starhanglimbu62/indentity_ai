@@ -12,6 +12,7 @@ from apps.banks.permissions import IsBankPrincipal, get_authenticated_bank
 from apps.identity.models import CredentialStatus, VerifiableCredential
 from apps.accounts.models import User
 from apps.common.exceptions import InvalidStateTransition
+from apps.trust.services import BlockchainService
 
 from .services import VerificationService
 from .consent_service import ConsentService
@@ -221,7 +222,17 @@ class VerifyRequestView(APIView):
         except (InvalidStateTransition, ValueError) as exc:
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
-        return Response({"verified": True, "claim": verification_request.claim, "timestamp": verification_request.verified_at, "verification_id": verification_request.id})
+        return Response(
+            {
+                "verified": True,
+                "claim": verification_request.claim,
+                "timestamp": verification_request.verified_at,
+                "verification_id": verification_request.id,
+                "anchor": BlockchainService.anchor_summary(
+                    verification_request.credential.credential_hash
+                ),
+            }
+        )
 
 
 class ListVerificationRequestsView(APIView):
