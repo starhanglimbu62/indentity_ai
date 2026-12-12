@@ -269,6 +269,7 @@ OCR providers can be selected with `IDENTITY_OCR_PROVIDER`:
 - `mock` (default): deterministic demo extraction
 - `document_text`: structured text/JSON/PDF text extraction
 - `tesseract`: real image OCR using Tesseract and Pillow
+- `surya`: state-of-the-art document OCR via [Surya](https://github.com/datalab-to/surya)
 
 For `tesseract`, install `tesseract-ocr` and Poppler (`pdftotext`, `pdftoppm`)
 on the host or container:
@@ -277,6 +278,28 @@ on the host or container:
 sudo apt-get install -y tesseract-ocr poppler-utils
 ./env/bin/python -m pip install -r requirements.txt
 ```
+
+For `surya`, the Python client is installed with `requirements.txt`, but Surya also
+needs an inference backend (vLLM on an NVIDIA GPU, or `llama-server` from
+llama.cpp on CPU/Apple Silicon). Point the client at a running server, or let it
+auto-spawn one:
+
+```bash
+# Attach to an existing OpenAI-compatible Surya server
+export SURYA_INFERENCE_URL=http://127.0.0.1:8000/v1
+# Optional: pin the backend and language/PDF limits
+export SURYA_INFERENCE_BACKEND=llamacpp
+export IDENTITY_OCR_PROVIDER=surya
+export IDENTITY_OCR_MAX_PAGES=3
+export IDENTITY_OCR_PDF_DPI=200
+```
+
+If Surya or its backend is unavailable, extraction falls back to
+`document_text`; unreadable scans still fail validation instead of passing.
+Note the Surya model weights use a modified OpenRAIL-M license (free for
+research, personal use, and startups under $5M funding/revenue); review the
+[license](https://github.com/datalab-to/surya#commercial-usage) before
+production use.
 
 Unreadable scans remain fail-safe: missing fields or OCR confidence below
 `0.75` mark the document as failed and prevent credential issuance.

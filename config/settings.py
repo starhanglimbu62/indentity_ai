@@ -174,9 +174,15 @@ AUTH_USER_MODEL = "accounts.User"
 # mock (default): deterministic demo OCR
 # document_text: parse structured text/JSON/PDF text (no fake pass for unreadable scans)
 # tesseract: use pytesseract when installed, else safe fallback to document_text behavior
+# surya: use Surya OCR (surya-ocr + vLLM/llama.cpp/MLX backend), else safe fallback
+# See https://github.com/datalab-to/surya for backend setup. Configure the
+# backend with SURYA_INFERENCE_URL / SURYA_INFERENCE_BACKEND environment vars.
 IDENTITY_OCR_PROVIDER = os.getenv("IDENTITY_OCR_PROVIDER", "mock").strip().lower()
 IDENTITY_OCR_LANG = os.getenv("IDENTITY_OCR_LANG", "eng").strip()
 IDENTITY_OCR_PSM = os.getenv("IDENTITY_OCR_PSM", "6").strip()
+# Surya: limit PDF pages processed and control PDF render resolution.
+IDENTITY_OCR_MAX_PAGES = int(os.getenv("IDENTITY_OCR_MAX_PAGES", "3"))
+IDENTITY_OCR_PDF_DPI = int(os.getenv("IDENTITY_OCR_PDF_DPI", "200"))
 
 CORS_ALLOWED_ORIGINS = csv_env(
     "CORS_ALLOWED_ORIGINS",

@@ -1,6 +1,9 @@
 import json
 import os
 import re
+import threading
+from html import unescape
+from html.parser import HTMLParser
 from typing import Any
 
 from django.conf import settings
@@ -11,6 +14,72 @@ from apps.identity.models import IdentityDocument
 
 def _clean_text(value: Any) -> str:
     return str(value or "").strip()
+
+
+class _HTMLTextExtractor(HTMLParser):
+    """Convert Surya's block HTML into plain text for field extraction."""
+
+    block_tags = {
+        "address",
+        "article",
+        "br",
+        "div",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "li",
+        "ol",
+        "p",
+        "section",
+        "table",
+        "tbody",
+        "thead",
+        "tr",
+        "ul",
+    }
+    cell_tags = {"td", "th"}
+    skip_tags = {"script", "style"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self._parts: list[str] = []
+        self._skip_depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.skip_tags:
+            self._skip_depth += 1
+        elif tag in self.cell_tags:
+            self._parts.append(" ")
+        elif tag in self.block_tags:
+            self._parts.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in self.skip_tags:
+            if self._skip_depth:
+                self._skip_depth -= 1
+        elif tag in self.cell_tags:
+            self._parts.append(" ")
+        elif tag in self.block_tags:
+            self._parts.append("\n")
+
+    def handle_data(self, data):
+        if not self._skip_depth and data:
+            self._parts.append(data)
+
+    def get_text(self) -> str:
+        return "".join(self._parts)
+
+
+def _html_to_text(value: str) -> str:
+    parser = _HTMLTextExtractor()
+    parser.feed(value or "")
+    parser.close()
+    text = unescape(parser.get_text())
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines()]
+    return "\n".join(line for line in lines if line)
 
 
 def _normalize_dob(value: Any) -> str | None:
@@ -321,10 +390,166 @@ class TesseractOCRProvider:
         return normalized
 
 
+_SURYA_MANAGER = None
+_SURYA_MANAGER_LOCK = threading.Lock()
+
+
+class SuryaOCRProvider:
+    """
+    Optional Surya OCR provider (https://github.com/datalab-to/surya).
+
+    Surya 2.x is a client for an OpenAI-compatible inference backend
+    (vLLM, llama.cpp/llama-server, or MLX). It requires ``surya-ocr`` plus a
+    reachable backend. When either is missing the provider falls back to
+    ``document_text`` so uploads never silently pass validation.
+    """
+
+    name = "surya"
+
+    @staticmethod
+    def is_available() -> bool:
+        import shutil
+
+        try:
+            import surya  # type: ignore  # noqa: F401
+        except Exception:
+            return False
+
+        # Attaching to a running server avoids spawning a backend ourselves.
+        if os.getenv("SURYA_INFERENCE_URL", "").strip():
+            return True
+
+        backend = os.getenv("SURYA_INFERENCE_BACKEND", "").strip().lower()
+        if backend == "mlx":
+            try:
+                import mlx_vlm  # type: ignore  # noqa: F401
+            except Exception:
+                return False
+            return True
+
+        return any(
+            shutil.which(binary)
+            for binary in ("llama-server", "docker", "podman", "vllm")
+        )
+
+    @staticmethod
+    def extract(document: IdentityDocument, file_path: str | None = None) -> dict:
+        path = file_path or getattr(getattr(document, "document_file", None), "path", None)
+        empty = {
+            "name": "",
+            "nid": "",
+            "dob": None,
+            "address": "",
+            "confidence": 0.0,
+            "provider": "surya",
+            "raw_text": "",
+        }
+        if not path or not os.path.exists(path):
+            return empty
+
+        if not SuryaOCRProvider.is_available():
+            data = DocumentTextOCRProvider.extract(document, path)
+            data["provider"] = "surya_unavailable_fallback"
+            return data
+
+        try:
+            text = SuryaOCRProvider._extract_text(path)
+        except Exception:
+            text = ""
+
+        if not text.strip():
+            data = DocumentTextOCRProvider.extract(document, path)
+            data["provider"] = "surya_fallback"
+            return data
+
+        parsed = _parse_structured_text(text)
+        name = parsed.get("name") or ""
+        nid = parsed.get("nid") or ""
+        dob = parsed.get("dob")
+        address = parsed.get("address") or ""
+        found = sum(1 for value in [name, nid, dob] if value)
+        confidence = 0.94 if found == 3 else 0.80 if found == 2 else 0.50 if found == 1 else 0.10
+        return {
+            "name": name,
+            "nid": nid,
+            "dob": dob,
+            "address": address,
+            "confidence": confidence,
+            "provider": "surya",
+            "raw_text": text[:5000],
+        }
+
+    @staticmethod
+    def _extract_text(path: str) -> str:
+        images = SuryaOCRProvider._load_images(path)
+        if not images:
+            return ""
+        return "\n".join(SuryaOCRProvider._ocr_images(images))
+
+    @staticmethod
+    def _load_images(path: str) -> list:
+        from PIL import Image, ImageOps
+
+        extension = os.path.splitext(path)[1].lower()
+        if extension == ".pdf":
+            import pypdfium2 as pdfium  # type: ignore
+
+            max_pages = max(
+                1, int(getattr(settings, "IDENTITY_OCR_MAX_PAGES", 3) or 3)
+            )
+            dpi = max(96, int(getattr(settings, "IDENTITY_OCR_PDF_DPI", 200) or 200))
+            scale = dpi / 72.0
+            images = []
+            pdf = pdfium.PdfDocument(path)
+            try:
+                for index in range(min(len(pdf), max_pages)):
+                    page = pdf[index]
+                    try:
+                        images.append(
+                            page.render(scale=scale).to_pil().convert("RGB")
+                        )
+                    finally:
+                        page.close()
+            finally:
+                pdf.close()
+            return images
+
+        with Image.open(path) as image:
+            return [ImageOps.exif_transpose(image).convert("RGB")]
+
+    @staticmethod
+    def _manager():
+        global _SURYA_MANAGER
+        if _SURYA_MANAGER is None:
+            with _SURYA_MANAGER_LOCK:
+                if _SURYA_MANAGER is None:
+                    from surya import SuryaInferenceManager  # type: ignore
+
+                    _SURYA_MANAGER = SuryaInferenceManager()
+        return _SURYA_MANAGER
+
+    @staticmethod
+    def _ocr_images(images: list) -> list[str]:
+        from surya import RecognitionPredictor  # type: ignore
+
+        predictor = RecognitionPredictor(SuryaOCRProvider._manager())
+        predictions = predictor(images)
+        texts: list[str] = []
+        for page in predictions or []:
+            for block in getattr(page, "blocks", None) or []:
+                if getattr(block, "skipped", False) or getattr(block, "error", False):
+                    continue
+                text = _html_to_text(getattr(block, "html", "") or "")
+                if text.strip():
+                    texts.append(text)
+        return texts
+
+
 _PROVIDERS = {
     "mock": MockOCRProvider,
     "document_text": DocumentTextOCRProvider,
     "tesseract": TesseractOCRProvider,
+    "surya": SuryaOCRProvider,
 }
 
 

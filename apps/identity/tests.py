@@ -4,6 +4,7 @@ import os
 import shutil
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
@@ -18,7 +19,7 @@ from apps.identity.services import IdentityService
 from apps.identity.services.credential import CredentialService
 from apps.identity.services.failure_analysis import IdentityFailureAnalysisService
 from apps.identity.services.nidmc import NIDMCService
-from apps.identity.services.ocr import OCRService
+from apps.identity.services.ocr import OCRService, SuryaOCRProvider, _html_to_text
 from apps.identity.services.preprocessing import ImagePreprocessingService
 from apps.identity.services.validation import IdentityValidationService
 from django.test import override_settings
@@ -630,3 +631,119 @@ class OCRProviderTests(TemporaryMediaRootMixin, TestCase):
 
         document.refresh_from_db()
         self.assertEqual(document.status, VerificationStatus.FAILED)
+
+
+class SuryaOCRProviderTests(TemporaryMediaRootMixin, TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="surya-user",
+            email="surya-user@example.com",
+            password="StrongPass!123",
+            first_name="Jane Doe",
+        )
+
+    def _image_document(self):
+        from PIL import Image
+
+        buffer = io.BytesIO()
+        Image.new("RGB", (300, 200), "white").save(buffer, format="PNG")
+        return IdentityDocument.objects.create(
+            user=self.user,
+            document_file=SimpleUploadedFile(
+                "identity.png",
+                buffer.getvalue(),
+                content_type="image/png",
+            ),
+            document_type="CITIZENSHIP",
+        )
+
+    def _text_document(self):
+        payload = (
+            b'{"name":"Jane Doe","nid":"1234567890",'
+            b'"dob":"1990-01-15","address":"Kathmandu"}'
+        )
+        return IdentityDocument.objects.create(
+            user=self.user,
+            document_file=SimpleUploadedFile(
+                "id.json.txt",
+                payload,
+                content_type="text/plain",
+            ),
+            document_type="CITIZENSHIP",
+        )
+
+    def test_surya_provider_parses_recognized_blocks(self):
+        document = self._image_document()
+
+        with override_settings(IDENTITY_OCR_PROVIDER="surya"), patch.object(
+            SuryaOCRProvider, "is_available", return_value=True
+        ), patch.object(
+            SuryaOCRProvider, "_load_images", return_value=[object()]
+        ), patch.object(
+            SuryaOCRProvider,
+            "_ocr_images",
+            return_value=[
+                "Name: Jane Doe\nNID Number: 1234567890\n"
+                "DOB: 1990-01-15\nAddress: Kathmandu, Nepal"
+            ],
+        ):
+            data = OCRService.extract(document, document.document_file.path)
+
+        self.assertEqual(data["provider"], "surya")
+        self.assertEqual(data["name"], "Jane Doe")
+        self.assertEqual(data["nid"], "1234567890")
+        self.assertEqual(data["dob"], "1990-01-15")
+        self.assertIn("Kathmandu", data["address"])
+        self.assertGreaterEqual(data["confidence"], 0.75)
+
+    def test_surya_block_html_is_converted_to_text(self):
+        html = (
+            "<p>Name: Jane Doe</p>"
+            "<p>NID Number: 1234567890</p>"
+            "<table><tr><th>DOB</th><td>1990-01-15</td></tr></table>"
+        )
+
+        text = _html_to_text(html)
+
+        self.assertNotIn("<p>", text)
+        self.assertIn("Name: Jane Doe", text)
+        self.assertIn("1990-01-15", text)
+        self.assertGreaterEqual(len(text.splitlines()), 2)
+
+    def test_surya_unavailable_falls_back_to_document_text(self):
+        document = self._text_document()
+
+        with override_settings(IDENTITY_OCR_PROVIDER="surya"), patch.object(
+            SuryaOCRProvider, "is_available", return_value=False
+        ):
+            data = OCRService.extract(document, document.document_file.path)
+
+        self.assertEqual(data["provider"], "surya_unavailable_fallback")
+        self.assertEqual(data["name"], "Jane Doe")
+        self.assertEqual(data["nid"], "1234567890")
+
+    def test_surya_empty_output_falls_back_safely(self):
+        document = self._image_document()
+
+        with override_settings(IDENTITY_OCR_PROVIDER="surya"), patch.object(
+            SuryaOCRProvider, "is_available", return_value=True
+        ), patch.object(
+            SuryaOCRProvider, "_extract_text", return_value=""
+        ):
+            data = OCRService.extract(document, document.document_file.path)
+
+        self.assertEqual(data["provider"], "surya_fallback")
+        self.assertLess(data["confidence"], 0.75)
+
+    def test_surya_output_without_fields_has_low_confidence(self):
+        document = self._image_document()
+
+        with override_settings(IDENTITY_OCR_PROVIDER="surya"), patch.object(
+            SuryaOCRProvider, "is_available", return_value=True
+        ), patch.object(
+            SuryaOCRProvider, "_extract_text", return_value="Unreadable scan"
+        ):
+            data = OCRService.extract(document, document.document_file.path)
+
+        self.assertEqual(data["provider"], "surya")
+        self.assertEqual(data["confidence"], 0.10)
