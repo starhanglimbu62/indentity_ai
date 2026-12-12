@@ -355,6 +355,14 @@ class ConsentEnforcementTests(TestCase):
             "An explicit user consent record is required.",
         )
 
+    def test_verification_without_any_decision_is_rejected(self):
+        self.request.status = VerificationRequestStatus.APPROVED
+        self.request.user_consented_at = timezone.now()
+        self.request.save(update_fields=["status", "user_consented_at"])
+
+        with self.assertRaises(InvalidStateTransition):
+            VerificationService.verify_request(self.request, proof={}, public_signals={})
+
     def test_legacy_decision_is_rejected_for_verification(self):
         ConsentDecision.objects.create(
             verification_request=self.request,

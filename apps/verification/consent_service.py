@@ -24,6 +24,11 @@ class ConsentService:
 
     @staticmethod
     def latest_decision(verification_request):
+        prefetched = getattr(
+            verification_request, "prefetched_consent_decisions", None
+        )
+        if prefetched is not None:
+            return prefetched[0] if prefetched else None
         return verification_request.consent_decisions.order_by("-decided_at", "-created_at", "-id").first()
 
     @staticmethod

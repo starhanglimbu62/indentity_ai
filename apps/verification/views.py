@@ -1,5 +1,5 @@
 from rest_framework import status
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -15,13 +15,21 @@ from apps.common.exceptions import InvalidStateTransition
 
 from .services import VerificationService
 from .consent_service import ConsentService
-from .models import VerificationRequest
+from .models import ConsentDecision, VerificationRequest
 from .serializers import (
     ConsentDecisionSerializer,
     VerificationRequestCreateSerializer,
     VerificationRequestSerializer,
     VerifyProofSerializer,
 )
+
+
+def _consent_decision_prefetch():
+    return Prefetch(
+        "consent_decisions",
+        queryset=ConsentDecision.objects.order_by("-decided_at", "-created_at", "-id"),
+        to_attr="prefetched_consent_decisions",
+    )
 
 
 class CreateVerificationRequestView(APIView):
@@ -136,6 +144,11 @@ class ConsentView(APIView):
 
         status_str = "approved" if approved else "denied"
         decision = ConsentService.latest_decision(verification_request)
+        if decision is None:
+            return Response(
+                {"error": "Consent decision was not recorded."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
         return Response(
             {
                 "status": status_str,
@@ -217,7 +230,7 @@ class ListVerificationRequestsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        requests = VerificationRequest.objects.filter(user=request.user).select_related('bank').order_by('-created_at')
+        requests = VerificationRequest.objects.filter(user=request.user).select_related('bank').prefetch_related(_consent_decision_prefetch()).order_by('-created_at')
         serializer = VerificationRequestSerializer(requests, many=True)
         return Response(serializer.data)
 
@@ -228,7 +241,7 @@ class GetVerificationRequestView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk):
-        verification_request = VerificationRequest.objects.filter(id=pk).select_related('bank').first()
+        verification_request = VerificationRequest.objects.filter(id=pk).select_related('bank').prefetch_related(_consent_decision_prefetch()).first()
 
         if not verification_request:
             return Response({"error": "Request not found."}, status=status.HTTP_404_NOT_FOUND)
