@@ -1,14 +1,21 @@
 from django.db import migrations
+from django.db.models import Exists, OuterRef
 
 
 def backfill_consent_decisions(apps, schema_editor):
     VerificationRequest = apps.get_model("verification", "VerificationRequest")
     ConsentDecision = apps.get_model("verification", "ConsentDecision")
 
-    requests = VerificationRequest.objects.filter(
-        status__in=["APPROVED", "VERIFIED"],
-        user_consented_at__isnull=False,
-    ).iterator()
+    existing = ConsentDecision.objects.filter(verification_request_id=OuterRef("pk"))
+    requests = (
+        VerificationRequest.objects.filter(
+            status__in=["APPROVED", "VERIFIED"],
+            user_consented_at__isnull=False,
+        )
+        .annotate(has_decision=Exists(existing))
+        .filter(has_decision=False)
+        .iterator()
+    )
 
     rows = []
     for request in requests:

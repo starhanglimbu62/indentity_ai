@@ -446,3 +446,35 @@ class ConsentBackfillTests(TestCase):
         self.assertFalse(
             ConsentDecision.objects.filter(verification_request=request).exists()
         )
+
+    def test_backfill_is_idempotent(self):
+        request = self._request(
+            status=VerificationRequestStatus.APPROVED,
+            consented_at=timezone.now() - timedelta(days=1),
+        )
+        migration = importlib.import_module(
+            "apps.verification.migrations.0006_backfill_consent_decisions"
+        )
+
+        migration.backfill_consent_decisions(django_apps, None)
+        migration.backfill_consent_decisions(django_apps, None)
+
+        self.assertEqual(
+            ConsentDecision.objects.filter(verification_request=request).count(),
+            1,
+        )
+
+    def test_backfill_records_verified_request(self):
+        request = self._request(
+            status=VerificationRequestStatus.VERIFIED,
+            consented_at=timezone.now() - timedelta(days=1),
+        )
+        migration = importlib.import_module(
+            "apps.verification.migrations.0006_backfill_consent_decisions"
+        )
+
+        migration.backfill_consent_decisions(django_apps, None)
+
+        decision = ConsentDecision.objects.get(verification_request=request)
+        self.assertEqual(decision.source, ConsentDecision.Source.LEGACY_BACKFILL)
+        self.assertEqual(decision.policy_version, "legacy-pre-ledger")
