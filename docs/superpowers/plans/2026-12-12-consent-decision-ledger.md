@@ -41,7 +41,7 @@
 - Modify: `apps/verification/serializers.py` — expose read-only `consent` summary on verification requests.
 - Modify: `apps/verification/admin.py` — register `ConsentDecision` as read-only.
 - Create: `apps/verification/migrations/0004_consentdecision.py` — schema + immutability trigger.
-- Create: `apps/verification/migrations/0005_backfill_consent_decisions.py` — legacy backfill.
+- Create: `apps/verification/migrations/0006_backfill_consent_decisions.py` — legacy backfill.
 - Modify: `apps/verification/tests_security.py` — update manually-approved fixture to record a real consent decision.
 - Modify: `apps/verification/tests_zkp.py` — add consent-ledger regression tests and use real consent records where needed.
 - Create: `apps/verification/tests_consent.py` — focused model/service tests for immutability and policy matching.
@@ -836,7 +836,7 @@ git commit -m "feat: require policy-versioned consent for proofs"
 ### Task 4: Backfill legacy consent decisions
 
 **Files:**
-- Create: `apps/verification/migrations/0005_backfill_consent_decisions.py`
+- Create: `apps/verification/migrations/0006_backfill_consent_decisions.py`
 - Modify: `apps/verification/tests_consent.py`
 
 **Interfaces:**
@@ -888,7 +888,7 @@ class ConsentBackfillTests(TestCase):
             consented_at=consented_at,
         )
         migration = importlib.import_module(
-            "apps.verification.migrations.0005_backfill_consent_decisions"
+            "apps.verification.migrations.0006_backfill_consent_decisions"
         )
 
         migration.backfill_consent_decisions(django_apps, None)
@@ -906,7 +906,7 @@ class ConsentBackfillTests(TestCase):
             consented_at=None,
         )
         migration = importlib.import_module(
-            "apps.verification.migrations.0005_backfill_consent_decisions"
+            "apps.verification.migrations.0006_backfill_consent_decisions"
         )
 
         migration.backfill_consent_decisions(django_apps, None)
@@ -923,7 +923,7 @@ Expected: FAIL with `ModuleNotFoundError` for the migration module.
 
 - [ ] **Step 3: Implement the data migration**
 
-Create `apps/verification/migrations/0005_backfill_consent_decisions.py`:
+Create `apps/verification/migrations/0006_backfill_consent_decisions.py`:
 
 ```python
 from django.db import migrations
@@ -959,7 +959,7 @@ def backfill_consent_decisions(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("verification", "0004_consentdecision"),
+        ("verification", "0005_alter_consentdecision_ordering"),
     ]
 
     operations = [
@@ -975,7 +975,7 @@ Expected: PASS (2 tests).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add apps/verification/migrations/0005_backfill_consent_decisions.py apps/verification/tests_consent.py
+git add apps/verification/migrations/0006_backfill_consent_decisions.py apps/verification/tests_consent.py
 git commit -m "feat: backfill legacy consent decisions"
 ```
 
