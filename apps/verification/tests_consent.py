@@ -4,6 +4,7 @@ from django.db import DatabaseError, connection, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from apps.accounts.models import User
 from apps.banks.services import BankCredentialService
@@ -261,3 +262,114 @@ class ConsentServiceTests(TestCase):
 
         with self.assertRaises(InvalidStateTransition):
             ConsentService.require_current_approved_consent(self.request)
+
+
+class ConsentEnforcementTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="enforce-user",
+            email="enforce-user@example.com",
+            password="pass",
+        )
+        self.bank, _ = BankCredentialService.provision_bank(
+            name="Enforce Bank",
+            bank_code="ENFORCE",
+        )
+        self.credential = VerifiableCredential.objects.create(
+            user=self.user,
+            credential_hash="enforce-credential-hash",
+            expires_at=timezone.now() + timedelta(days=30),
+        )
+        self.request = VerificationRequest.objects.create(
+            bank=self.bank,
+            user=self.user,
+            credential=self.credential,
+            claim="AGE_OVER_18",
+            expires_at=timezone.now() + timedelta(days=7),
+        )
+        self.client = APIClient()
+
+    def _approve_via_api(self):
+        self.client.force_authenticate(user=self.user)
+        return self.client.post(
+            f"/api/verification/{self.request.id}/consent/",
+            {"approved": True},
+            format="json",
+        )
+
+    def test_consent_response_includes_decision_metadata(self):
+        response = self._approve_via_api()
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["status"], "approved")
+        self.assertIn("consent_decision_id", response.data)
+        self.assertEqual(response.data["policy_version"], CONSENT_POLICY_VERSION)
+        self.assertIsNotNone(response.data["decided_at"])
+        self.assertEqual(
+            ConsentDecision.objects.filter(verification_request=self.request).count(),
+            1,
+        )
+
+    def test_deny_response_records_denied_decision(self):
+        self.client.force_authenticate(user=self.user)
+        response = self.client.post(
+            f"/api/verification/{self.request.id}/consent/",
+            {"approved": False},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["status"], "denied")
+        decision = ConsentDecision.objects.get(verification_request=self.request)
+        self.assertEqual(decision.decision, ConsentDecision.Decision.DENIED)
+
+    def test_double_consent_does_not_duplicate_rows(self):
+        self.assertEqual(self._approve_via_api().status_code, 200)
+        response = self._approve_via_api()
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            ConsentDecision.objects.filter(verification_request=self.request).count(),
+            1,
+        )
+
+    def test_request_detail_exposes_consent_summary(self):
+        self._approve_via_api()
+        response = self.client.get(f"/api/verification/requests/{self.request.id}/")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["consent"]["decision"], "APPROVED")
+        self.assertEqual(response.data["consent"]["policy_version"], CONSENT_POLICY_VERSION)
+
+    def test_approved_request_without_decision_is_rejected_for_proof_generation(self):
+        self.request.status = VerificationRequestStatus.APPROVED
+        self.request.user_consented_at = timezone.now()
+        self.request.save(update_fields=["status", "user_consented_at"])
+
+        self.client.force_authenticate(user=self.user)
+        response = self.client.post(f"/api/verification/{self.request.id}/prove/")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.data["error"],
+            "An explicit user consent record is required.",
+        )
+
+    def test_legacy_decision_is_rejected_for_verification(self):
+        ConsentDecision.objects.create(
+            verification_request=self.request,
+            user=self.user,
+            bank=self.bank,
+            claim=self.request.claim,
+            decision=ConsentDecision.Decision.APPROVED,
+            decided_at=timezone.now(),
+            policy_version="legacy-pre-ledger",
+            policy_hash="",
+            source=ConsentDecision.Source.LEGACY_BACKFILL,
+        )
+        self.request.status = VerificationRequestStatus.APPROVED
+        self.request.user_consented_at = timezone.now()
+        self.request.save(update_fields=["status", "user_consented_at"])
+
+        with self.assertRaises(InvalidStateTransition):
+            VerificationService.verify_request(self.request, proof={}, public_signals={})

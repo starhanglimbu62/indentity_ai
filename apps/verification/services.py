@@ -204,10 +204,7 @@ class VerificationService:
             raise InvalidStateTransition(
                 "User consent is required before proof generation."
             )
-        if verification_request.user_consented_at is None:
-            raise InvalidStateTransition(
-                "An explicit user consent record is required."
-            )
+        ConsentService.require_current_approved_consent(verification_request)
         if (
             verification_request.expires_at
             and timezone.now() >= verification_request.expires_at
@@ -247,13 +244,11 @@ class VerificationService:
                 locked_request = VerificationRequest.objects.select_for_update().get(
                     pk=verification_request.pk
                 )
-                if (
-                    locked_request.status != VerificationRequestStatus.APPROVED
-                    or locked_request.user_consented_at is None
-                ):
+                if locked_request.status != VerificationRequestStatus.APPROVED:
                     raise InvalidStateTransition(
                         "User consent is required before proof generation."
                     )
+                ConsentService.require_current_approved_consent(locked_request)
                 locked_request.challenge = challenge
                 locked_request.challenge_expires_at = challenge_expires_at
                 locked_request.save(
@@ -366,8 +361,7 @@ class VerificationService:
 
             if verification_request.status != VerificationRequestStatus.APPROVED:
                 raise InvalidStateTransition("User consent is required before verification.")
-            if verification_request.user_consented_at is None:
-                raise InvalidStateTransition("An explicit user consent record is required.")
+            ConsentService.require_current_approved_consent(verification_request)
             if verification_request.claim != CLAIM_AGE_OVER_18:
                 raise InvalidStateTransition("Unsupported verification claim.")
 

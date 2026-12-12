@@ -14,6 +14,7 @@ from apps.accounts.models import User
 from apps.common.exceptions import InvalidStateTransition
 
 from .services import VerificationService
+from .consent_service import ConsentService
 from .models import VerificationRequest
 from .serializers import (
     ConsentDecisionSerializer,
@@ -134,7 +135,15 @@ class ConsentView(APIView):
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
         status_str = "approved" if approved else "denied"
-        return Response({"status": status_str})
+        decision = ConsentService.latest_decision(verification_request)
+        return Response(
+            {
+                "status": status_str,
+                "consent_decision_id": str(decision.id),
+                "decided_at": decision.decided_at,
+                "policy_version": decision.policy_version,
+            }
+        )
 
 
 class GenerateProofView(APIView):

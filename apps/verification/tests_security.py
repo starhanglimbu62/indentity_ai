@@ -102,9 +102,7 @@ class VerificationSecurityTests(TestCase):
         self.cred_b.expires_at = timezone.now() - timedelta(days=1)
         self.cred_b.status = 'ACTIVE'
         self.cred_b.save(update_fields=['expires_at', 'status'])
-        req.status = VerificationRequestStatus.APPROVED
-        req.user_consented_at = timezone.now()
-        req.save(update_fields=['status', 'user_consented_at'])
+        VerificationService.approve_request(req)
 
         with self.assertRaises(InvalidStateTransition):
             VerificationService.verify_request(req, proof={}, public_signals={})
