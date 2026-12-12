@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.db import DatabaseError, connection, transaction
+from django.db.models import ProtectedError
 from django.test import TestCase
 from django.utils import timezone
 
@@ -70,6 +71,28 @@ class ConsentDecisionModelTests(TestCase):
         with self.assertRaises(ValueError):
             decision.delete()
         self.assertTrue(ConsentDecision.objects.filter(pk=decision.pk).exists())
+
+    def test_user_delete_is_protected(self):
+        self._decision()
+        with self.assertRaises(ProtectedError) as ctx:
+            self.user.delete()
+        self.assertTrue(any(isinstance(obj, ConsentDecision) for obj in ctx.exception.protected_objects))
+
+    def test_bank_delete_is_protected(self):
+        self._decision()
+        with self.assertRaises(ProtectedError) as ctx:
+            self.bank.delete()
+        self.assertTrue(any(isinstance(obj, ConsentDecision) for obj in ctx.exception.protected_objects))
+
+    def test_queryset_update_is_blocked(self):
+        decision = self._decision()
+        with self.assertRaises(ValueError):
+            ConsentDecision.objects.filter(pk=decision.pk).update(claim="CHANGED")
+
+    def test_queryset_delete_is_blocked(self):
+        decision = self._decision()
+        with self.assertRaises(ValueError):
+            ConsentDecision.objects.filter(pk=decision.pk).delete()
 
     def test_database_rejects_raw_update(self):
         decision = self._decision()

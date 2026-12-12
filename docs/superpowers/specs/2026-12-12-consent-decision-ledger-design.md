@@ -53,7 +53,7 @@ Approach 1 was chosen because it is the only option that survives an audit and s
 
 - `id` UUID PK.
 - `verification_request` FK (`PROTECT`, `related_name="consent_decisions"`).
-- `user` FK (`CASCADE`), `bank` FK (`CASCADE`).
+- `user` FK (`PROTECT`), `bank` FK (`PROTECT`).
 - `claim` char field; snapshot of the request claim at decision time.
 - `decision` choice: `APPROVED` / `DENIED`.
 - `decided_at` datetime (explicit, not `auto_now_add`, so backfills keep original timestamps).

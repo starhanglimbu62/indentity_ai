@@ -219,12 +219,12 @@ class ConsentDecision(models.Model):
     )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="consent_decisions",
     )
     bank = models.ForeignKey(
         Bank,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="consent_decisions",
     )
     claim = models.CharField(max_length=100)

@@ -124,6 +124,17 @@ class VerificationRequest(models.Model):
         return f"{self.bank.name} -> {self.user.username}"
 
 
+class ConsentDecisionQuerySet(models.QuerySet):
+    def update(self, *args, **kwargs):
+        raise ValueError("Consent decisions are immutable.")
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Consent decisions are immutable.")
+
+    def bulk_update(self, *args, **kwargs):
+        raise ValueError("Consent decisions are immutable.")
+
+
 class ConsentDecision(models.Model):
     class Decision(models.TextChoices):
         APPROVED = "APPROVED", "Approved"
@@ -141,12 +152,12 @@ class ConsentDecision(models.Model):
     )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="consent_decisions",
     )
     bank = models.ForeignKey(
         Bank,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="consent_decisions",
     )
     claim = models.CharField(max_length=100)
@@ -156,6 +167,8 @@ class ConsentDecision(models.Model):
     policy_hash = models.CharField(max_length=64)
     source = models.CharField(max_length=32, choices=Source.choices, default=Source.USER_PORTAL)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = ConsentDecisionQuerySet.as_manager()
 
     class Meta:
         ordering = ["-decided_at", "-created_at"]

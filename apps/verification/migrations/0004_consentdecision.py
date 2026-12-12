@@ -2,6 +2,7 @@
 
 import django.db.models.deletion
 import uuid
+import warnings
 from django.conf import settings
 from django.db import migrations, models
 
@@ -53,6 +54,11 @@ def install_immutability_trigger(apps, schema_editor):
             """,
         ]
     else:
+        warnings.warn(
+            "ConsentDecision immutability triggers are not supported on this "
+            "database backend.",
+            RuntimeWarning,
+        )
         statements = []
     for statement in statements:
         schema_editor.execute(statement)
@@ -72,12 +78,24 @@ def remove_immutability_trigger(apps, schema_editor):
             "DROP FUNCTION IF EXISTS prevent_consentdecision_mutation();",
         ]
     else:
+        warnings.warn(
+            "ConsentDecision immutability triggers are not supported on this "
+            "database backend.",
+            RuntimeWarning,
+        )
         statements = []
     for statement in statements:
         schema_editor.execute(statement)
 
 
 class Migration(migrations.Migration):
+    """Create the append-only consent decision ledger.
+
+    The DELETE triggers installed here make ``manage.py flush`` and
+    ``TransactionTestCase`` teardown incompatible with this table, because
+    those paths truncate/delete every row. The test suite uses ``TestCase``,
+    which rolls back transactions instead.
+    """
 
     dependencies = [
         ('banks', '0003_hash_bank_api_keys'),
@@ -97,8 +115,8 @@ class Migration(migrations.Migration):
                 ('policy_hash', models.CharField(max_length=64)),
                 ('source', models.CharField(choices=[('USER_PORTAL', 'User portal'), ('LEGACY_BACKFILL', 'Legacy backfill')], default='USER_PORTAL', max_length=32)),
                 ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('bank', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='consent_decisions', to='banks.bank')),
-                ('user', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='consent_decisions', to=settings.AUTH_USER_MODEL)),
+                ('bank', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='consent_decisions', to='banks.bank')),
+                ('user', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='consent_decisions', to=settings.AUTH_USER_MODEL)),
                 ('verification_request', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='consent_decisions', to='verification.verificationrequest')),
             ],
             options={
