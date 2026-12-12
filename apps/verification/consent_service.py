@@ -24,7 +24,7 @@ class ConsentService:
 
     @staticmethod
     def latest_decision(verification_request):
-        return verification_request.consent_decisions.order_by("-decided_at", "-created_at").first()
+        return verification_request.consent_decisions.order_by("-decided_at", "-created_at", "-id").first()
 
     @staticmethod
     def current_approved_consent(verification_request):

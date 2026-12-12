@@ -162,6 +162,49 @@ class ConsentServiceTests(TestCase):
         self.assertEqual(self.request.status, VerificationRequestStatus.DENIED)
         self.assertIsNone(self.request.user_consented_at)
 
+    def test_double_approval_is_rejected_without_duplicate_decision(self):
+        VerificationService.approve_request(self.request)
+
+        with self.assertRaises(InvalidStateTransition):
+            VerificationService.approve_request(self.request)
+
+        self.assertEqual(
+            ConsentDecision.objects.filter(verification_request=self.request).count(),
+            1,
+        )
+
+    def test_deny_after_approval_is_rejected_without_second_decision(self):
+        VerificationService.approve_request(self.request)
+
+        with self.assertRaises(InvalidStateTransition):
+            VerificationService.deny_request(self.request)
+
+        self.assertEqual(
+            ConsentDecision.objects.filter(verification_request=self.request).count(),
+            1,
+        )
+
+    def test_decision_after_expiry_is_rejected(self):
+        self.request.status = VerificationRequestStatus.APPROVED
+        self.request.user_consented_at = timezone.now()
+        self.request.save(update_fields=["status", "user_consented_at"])
+        ConsentDecision.objects.create(
+            verification_request=self.request,
+            user=self.user,
+            bank=self.bank,
+            claim=self.request.claim,
+            decision=ConsentDecision.Decision.APPROVED,
+            decided_at=self.request.expires_at,
+            policy_version=CONSENT_POLICY_VERSION,
+            policy_hash=CONSENT_POLICY_HASH,
+            source=ConsentDecision.Source.USER_PORTAL,
+        )
+
+        self.request.refresh_from_db()
+        self.assertIsNone(ConsentService.current_approved_consent(self.request))
+        with self.assertRaises(InvalidStateTransition):
+            ConsentService.require_current_approved_consent(self.request)
+
     def test_legacy_decision_does_not_satisfy_current_policy(self):
         ConsentDecision.objects.create(
             verification_request=self.request,

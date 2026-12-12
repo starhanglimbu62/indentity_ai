@@ -171,7 +171,7 @@ class ConsentDecision(models.Model):
     objects = ConsentDecisionQuerySet.as_manager()
 
     class Meta:
-        ordering = ["-decided_at", "-created_at"]
+        ordering = ["-decided_at", "-created_at", "-id"]
         indexes = [
             models.Index(fields=["verification_request", "decision"]),
             models.Index(fields=["policy_version"]),
