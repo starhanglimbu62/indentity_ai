@@ -10,7 +10,6 @@ from .views import (
     GetVerificationRequestView,
     ListNotificationsView,
     MarkNotificationAsReadView,
-    SearchUsersView,
     GetBankRequestsView,
     GetBankRequestDetailView,
 )
@@ -70,12 +69,6 @@ urlpatterns = [
         "notifications/<uuid:pk>/read/",
         MarkNotificationAsReadView.as_view(),
         name="mark-notification-read",
-    ),
-
-    path(
-        "search-users/",
-        SearchUsersView.as_view(),
-        name="search-users",
     ),
 
     path(

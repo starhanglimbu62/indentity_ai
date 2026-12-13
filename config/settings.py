@@ -186,10 +186,6 @@ SIMPLE_JWT = {
 
 AUTH_USER_MODEL = "accounts.User"
 TRUST_LEDGER_ADAPTER = os.getenv("TRUST_LEDGER_ADAPTER", "local").strip().lower()
-BANK_SUBJECT_SEARCH_ENABLED = (
-    os.getenv("BANK_SUBJECT_SEARCH_ENABLED", "True" if DEBUG else "False").lower()
-    == "true"
-)
 IDENTITY_NIDMC_PROVIDER = os.getenv("IDENTITY_NIDMC_PROVIDER", "mock").strip().lower()
 if not DEBUG:
     raise ImproperlyConfigured(

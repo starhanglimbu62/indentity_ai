@@ -78,10 +78,6 @@ export type VerificationRequestSummary = {
 
 export type BankRequestDetail = BankRequestSummary;
 
-export type BankSearchResult = {
-  id: string;
-};
-
 export type BankRequestCreated = {
   id: string;
 };
@@ -269,13 +265,6 @@ export async function generateProof(id: string): Promise<VerificationResult> {
   });
 }
 
-export async function searchUsers(query: string): Promise<BankSearchResult[]> {
-  return request<BankSearchResult[]>(`/api/verification/search-users/?q=${encodeURIComponent(query)}`, {
-    method: "GET",
-    bankAuth: true,
-  });
-}
-
 export async function getBankRequests(): Promise<BankRequestSummary[]> {
   return request<BankRequestSummary[]>("/api/verification/bank-requests/", {
     method: "GET",
@@ -335,7 +324,6 @@ const api = {
   getVerificationRequest,
   getCredentials,
   generateProof,
-  searchUsers,
   getBankRequests,
   getBankRequestDetail,
   bankLogin,

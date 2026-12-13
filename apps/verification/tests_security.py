@@ -48,29 +48,13 @@ class VerificationSecurityTests(TestCase):
         self.assertEqual(resp.status_code, 201)
         self.assertIn('id', resp.data)
 
-    @override_settings(BANK_SUBJECT_SEARCH_ENABLED=True)
-    def test_bank_user_search_returns_only_an_opaque_user_id(self):
+    @override_settings(DEBUG=True)
+    def test_subject_search_endpoint_is_removed(self):
         self.client.force_authenticate(user=self.staff)
 
-        response = self.client.get('/api/verification/search-users/?q=bob')
+        response = self.client.get("/api/verification/search-users/?q=bob")
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data, [{'id': str(self.user_b.id)}])
-
-    @override_settings(BANK_SUBJECT_SEARCH_ENABLED=True)
-    def test_bank_user_search_excludes_bank_operators(self):
-        operator = User.objects.create_user(
-            username='bank-operator',
-            email='bank-operator@example.com',
-            password='pass',
-            bank=self.bank,
-        )
-        self.client.force_authenticate(user=self.staff)
-
-        response = self.client.get('/api/verification/search-users/?q=bank-operator')
-
-        self.assertEqual(response.status_code, 200)
-        self.assertNotIn({'id': str(operator.id)}, response.data)
+        self.assertEqual(response.status_code, 404)
 
     def test_unknown_reference_returns_uniform_not_found(self):
         self.client.force_authenticate(user=self.staff)
