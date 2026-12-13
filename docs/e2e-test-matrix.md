@@ -9,7 +9,7 @@
 | E2E-02 | Upload an accepted document | Manual browser; identity API tests | Mock KYC pipeline issues a credential | PASS — mock only |
 | E2E-03 | List credentials | Manual browser; `apps.identity.tests` | Authenticated user sees their own credential metadata; no hash/source document; no cross-user records | PASS |
 | E2E-04 | Bank portal authenticated API call | Manual browser; `apps.banks.tests` CORS preflight case | Explicitly allowed `X-Bank-API-Key` header passes CORS; bank API remains authenticated | PASS |
-| E2E-05 | Bank searches and selects an account | Manual browser; `apps.verification.tests_security` | Bank receives only the user identifier, not name/email fields | PASS — account-existence disclosure remains |
+| E2E-05 | Bank looks up an account by opaque reference | Manual browser; `apps.verification.tests_security` | Bank submits only an account reference and receives no name/email fields | PASS — search removed; unknown and ineligible references share one 404 |
 | E2E-06 | Create verification request | Manual browser; verification API/security tests | Bank-scoped request starts PENDING and creates user notification | PASS |
 | E2E-07 | Approve consent | Manual browser; verification security tests | Only request owner can approve; state becomes APPROVED | PASS |
 | E2E-08 | Deny consent | Verification security tests | Denial is recorded; proof cannot advance a denied request | PASS — API/service coverage; not separately browser-tested |

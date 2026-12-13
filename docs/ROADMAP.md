@@ -70,6 +70,7 @@ Notes:
 - [x] Core bank-side operational validation and state enforcement
 - [x] Completion of the current bank integration baseline in the repository
 - [x] Record consent decisions in an append-only, policy-versioned ledger
+- [x] Replace enumerable bank subject IDs with opaque account references
 
 ## V0.5 - Bank Integration SDK (Completed)
 

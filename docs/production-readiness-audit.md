@@ -31,13 +31,15 @@ These changes did **not** close all release blockers. The consent ledger and cre
 - The AGE_OVER_18 proof now binds the verified source DOB to a MiMC credential commitment. Verification compares the supplied commitment to the issued credential and rejects unsupported claims, mismatched request IDs, stale timestamps, and unanchored or revoked credentials.
 - Validation: the full Django suite passes 165 tests; `manage.py check` and `makemigrations --check --dry-run` report no issues; the isolated real-proof smoke flow passes 33/33 checks.
 
-OCR and NIDMC remain mocks, user search still permits an authenticated bank to learn whether a matching account exists, search returns stable sequential user IDs, and removing `.env` from the Git index does not remove a secret from history or rotate it. The system remains **not production-ready**.
+OCR and NIDMC remain mocks, and removing `.env` from the Git index does not remove a secret from history or rotate it. The system remains **not production-ready**.
+
+Bank subject lookup no longer accepts sequential database IDs or searchable attributes: each user has a random `account_reference`, bank requests must supply it, unknown and ineligible subjects return one uniform 404, and `/api/verification/search-users/` and `BANK_SUBJECT_SEARCH_ENABLED` were removed.
 
 ## Manual E2E reliability follow-up
 
 The browser journey was exercised with synthetic data against local Django and Next.js servers and an isolated temporary SQLite database. Credential listing, bank CORS, account selection, request creation, notification review, explicit consent, proof generation, and bank-dashboard refresh are now wired. The full manual result and test matrix are documented in [manual-e2e-audit.md](./manual-e2e-audit.md) and [e2e-test-matrix.md](./e2e-test-matrix.md).
 
-The follow-up adds a nullable source-document relation for new credentials and a holder-authenticated proof-generation endpoint. It requires approved consent and an active credential linked to a verified source document with a DOB; historical credentials without established provenance fail closed. The browser demo completed through the existing SnarkJS verifier. The later credential-binding and consent-ledger work above closes the DOB-to-credential binding and immutable-consent gaps, but mocked OCR/NIDMC still prevent an authoritative identity claim. The system remains **not production-ready**. Bank search currently returns stable sequential user IDs and still reveals match existence.
+The follow-up adds a nullable source-document relation for new credentials and a holder-authenticated proof-generation endpoint. It requires approved consent and an active credential linked to a verified source document with a DOB; historical credentials without established provenance fail closed. The browser demo completed through the existing SnarkJS verifier. The later credential-binding and consent-ledger work above closes the DOB-to-credential binding and immutable-consent gaps, but mocked OCR/NIDMC still prevent an authoritative identity claim. The system remains **not production-ready**.
 
 ## Audited baseline architecture and technology
 
@@ -91,7 +93,7 @@ Bank identity is not securely established or associated with an authorization sc
 - Request claims are accepted as arbitrary strings. Verification does not enforce that the persisted claim and proof claim match, and the successful response always returns `AGE_OVER_18`.
 - Public signals include a verification request identifier, but the service does not compare that signal to the current request ID. Challenge matching provides partial request binding, not complete domain separation.
 - APIs are not versioned, most list responses are unpaginated, and error formats vary. Several views return raw exception text to clients.
-- The successful verification response is relatively small, but bank request listing/detail and user search disclose identity attributes before proof completion.
+- The successful verification response is relatively small, and bank request listing/detail return request metadata rather than identity attributes; subjects are addressed by an opaque reference instead of a searchable directory.
 
 ## Audited baseline: ZKP and cryptographic boundary
 
@@ -146,13 +148,13 @@ Consequently, the system must not claim that a bank result proves a claim about 
 | P0-6 | Highly sensitive NID is written into audit metadata. | `apps/identity/services/__init__.py` | Remove direct identifiers from events and add metadata allowlisting/redaction tests. |
 | P0-7 | Root `.env` is tracked. Contents were intentionally not read; current Git history may retain any secrets. | Git tracked-file inventory; `.gitignore` | Stop tracking it while preserving the local file, provide a safe example file, rotate any exposed secrets, and assess history cleanup. |
 
-**P0 closure status (2026-12-13):** P0-1 through P0-6 are closed for their specific findings in the current tree, including the consent ledger (P0-4) and credential-bound proof validation (P0-5). General audit-metadata allowlisting and append-only audit storage remain tracked under P2-2. P0-7 is partially closed: `.env` is no longer tracked and `.env.example` is present, but secret rotation and Git-history cleanup remain owner actions. Closing these findings does not change the overall readiness status, because OCR/NIDMC are still mocks, bank search still leaks match existence, and operational controls remain unimplemented.
+**P0 closure status (2026-12-13):** P0-1 through P0-6 are closed for their specific findings in the current tree, including the consent ledger (P0-4) and credential-bound proof validation (P0-5). General audit-metadata allowlisting and append-only audit storage remain tracked under P2-2. P0-7 is partially closed: `.env` is no longer tracked and `.env.example` is present, but secret rotation and Git-history cleanup remain owner actions. Closing these findings does not change the overall readiness status, because OCR/NIDMC are still mocks and operational controls remain unimplemented.
 
 ### P1 — Production blockers
 
 | ID | Finding | Evidence | Required outcome |
 |---|---|---|---|
-| P1-1 | Bank APIs expose user name/email through search and request list/detail before minimal claim disclosure. | `apps/verification/views.py` | Return only claim/result/request identifiers and data required for explicit bank workflow. |
+| P1-1 | Bank APIs expose user name/email through search and request list/detail before minimal claim disclosure. | `apps/verification/views.py` | Resolved 2026-12-13: subject search and the sequential-ID request contract were removed; subjects are addressed by an opaque `account_reference`, and list/detail serializers return only request/claim/result fields. |
 | P1-2 | No bank-aware authentication is wired through the frontend; browser storage is treated as route state and backend bank endpoints use global staff JWTs. | `frontend/pages/bank/*`, `frontend/src/api/api.ts`, `apps/verification/views.py` | Select one supported bank-principal contract and enforce it on every bank endpoint. |
 | P1-3 | Verification/consent/challenge updates have no row locking or idempotency; state transitions can race. | `apps/verification/services.py`, `apps/verification/views.py` | Serialize state transitions, define retries/idempotency, and test competing operations. |
 | P1-4 | File checks rely on client-declared MIME type and file extension; no signature inspection or malware-scanning boundary exists. | `apps/identity/services/validation.py` | Validate content, size, storage isolation, authorization, cleanup, and retention; define a malware-scanning integration boundary. |

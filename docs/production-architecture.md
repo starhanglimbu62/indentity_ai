@@ -26,7 +26,7 @@
 ## Trust boundaries and data ownership
 
 - **User principal:** authenticated through the existing Django user/JWT boundary; owns their documents, credentials, and consent decisions.
-- **Bank principal:** must be authenticated independently of client-supplied `bank_code`, `user_id`, or `bank_id`; all request/result reads and writes are scoped to that principal.
+- **Bank principal:** must be authenticated independently of any client-supplied bank code or subject identifier; all request/result reads and writes are scoped to that principal. Subjects are addressed by an opaque `account_reference`, never by database IDs or searchable attributes.
 - **Proof verifier:** accepts only a cryptographically valid proof under the configured verification key and exact persisted request context. Missing Node/key/configuration is an error, never a success fallback.
 - **Identity processing:** owns HIGHLY_SENSITIVE document and identity fields. These are not serialized into bank APIs or emitted to logs/audit metadata.
 - **Audit store:** records identifiers and enumerated operational metadata only. Ordinary users and bank principals cannot edit/delete audit records.

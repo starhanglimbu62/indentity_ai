@@ -654,13 +654,14 @@ curl -X POST http://127.0.0.1:8000/api/banks/login/ \
 From the bank dashboard, select a customer and create an `AGE_OVER_18` request.
 The customer receives an in-app notification. They must review and consent
 before generating the proof; the bank can refresh the dashboard to see the
-result. For API testing, use the bank JWT and an active customer's user ID:
+result. For API testing, use the bank JWT and an active customer's account
+reference (the customer copies it from their dashboard):
 
 ```bash
 curl -X POST http://127.0.0.1:8000/api/verification/request/ \
   -H "Authorization: Bearer <BANK_ACCESS_TOKEN>" \
   -H "Content-Type: application/json" \
-  -d '{"user_id":123,"claim":"AGE_OVER_18"}'
+  -d '{"account_reference":"<CUSTOMER_ACCOUNT_REFERENCE>","claim":"AGE_OVER_18"}'
 ```
 
 Email/SMS delivery is not configured in this demo.
@@ -689,7 +690,9 @@ client = BankClient(
 )
 
 bank = client.get_bank_info()
-request = client.create_verification_request(user_id=123)
+request = client.create_verification_request(
+    account_reference="<CUSTOMER_ACCOUNT_REFERENCE>"
+)
 challenge = client.request_challenge(request["id"])
 
 # The customer must consent and generate proof bound to this challenge.

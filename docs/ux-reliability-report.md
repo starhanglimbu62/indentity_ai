@@ -17,13 +17,13 @@
 - Replaced mutable request-level consent with an append-only, policy-versioned `ConsentDecision` ledger required for proof generation and verification.
 - Anchored credential issuance and revocation in an append-only, tamper-evident local trust ledger, with verification failing closed on invalid or revoked anchors.
 - Added regression coverage for credential ownership/minimal fields, CORS preflight, consent-gated proof generation, source-DOB requirements, and the proof-to-bank-result API path.
+- Replaced enumerateable bank subject search and sequential user IDs with a random, unique `account_reference`; unknown and ineligible references now return one uniform not-found response, and the search endpoint was removed.
 
 ## Remaining material risks
 
 | Priority | Finding | Impact / required follow-up |
 |---|---|---|
 | Critical | OCR and NIDMC are mocks, so a VERIFIED result does not rest on an authoritative identity source. | The proof now binds age to the credential, but the credential still originates from mocked extraction/verification. Replace mocks with approved providers before any real decision. |
-| High | Bank account search reveals whether a query matches, and the current user IDs are stable sequential database IDs. | Enables account discovery and cross-request correlation. Replace search with a consented, scoped, non-enumerable onboarding/identifier design before production. |
 | High | Existing credentials have no source-document relation after the additive migration. | They remain usable for existing request paths but cannot use the new holder proof path; generation fails closed. Establish provenance before issuing/relinking historical credentials. |
 | Medium | User access tokens and bank API keys are held in browser `sessionStorage`; access-token refresh/recovery was not exercised. | XSS can expose browser-held credentials, and expired sessions may fail without a smooth recovery path. Review token custody and implement/test expiry handling. |
 | Medium | No automated browser E2E runner is declared. | Manual browser results are not repeatable in CI. Add a supported browser test framework only when the project adopts one and its dependency/tooling policy is agreed. |
