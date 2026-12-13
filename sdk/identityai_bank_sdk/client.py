@@ -16,13 +16,13 @@ class BankClient:
 
     def create_verification_request(
         self,
-        user_id: int,
+        account_reference: str,
         claim: str = "AGE_OVER_18",
     ) -> object:
         return self._request(
             "POST",
             "/api/verification/request/",
-            {"user_id": user_id, "claim": claim},
+            {"account_reference": account_reference, "claim": claim},
         )
 
     def list_verification_requests(self) -> object:

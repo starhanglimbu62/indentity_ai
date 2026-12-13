@@ -134,16 +134,21 @@ class BankClientTransportTests(unittest.TestCase):
         self.assertEqual(result, {"id": "bank-1", "name": "Example Bank"})
         self._assert_request("GET", "/api/banks/info/")
 
-    def test_create_verification_request_uses_request_route_and_default_claim(self):
+    def test_create_verification_request_uses_account_reference(self):
         self.server.response_body = b'{"id":"request-1","status":"PENDING"}'
 
-        result = self.client.create_verification_request(42)
+        result = self.client.create_verification_request(
+            "00000000-0000-4000-8000-000000000000"
+        )
 
         self.assertEqual(result, {"id": "request-1", "status": "PENDING"})
         self._assert_request(
             "POST",
             "/api/verification/request/",
-            {"user_id": 42, "claim": "AGE_OVER_18"},
+            {
+                "account_reference": "00000000-0000-4000-8000-000000000000",
+                "claim": "AGE_OVER_18",
+            },
         )
 
     def test_list_verification_requests_returns_decoded_list(self):
