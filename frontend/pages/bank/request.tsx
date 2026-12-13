@@ -33,7 +33,7 @@ export default function BankRequestPage() {
 
     try {
       const result = await api.createVerificationRequest({
-        user_id: selectedUserId,
+        account_reference: selectedUserId,
         claim: claim
       })
       await router.push(`/bank/requests/${result.id}`)
@@ -55,14 +55,14 @@ export default function BankRequestPage() {
           <form className="mt-8 space-y-6" onSubmit={submit}>
             <div>
               <label htmlFor="user-search" className="block text-sm font-semibold text-slate-700 mb-2">
-                Account ID
+                Account reference
               </label>
               <input
                 id="user-search"
                 type="text"
                 value={selectedUserId}
                 onChange={e => setSelectedUserId(e.target.value.trim())}
-                placeholder="Enter the customer numeric account ID..."
+                placeholder="Enter the customer account reference..."
                 className="w-full rounded-lg border border-slate-300 px-3 py-3 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
               />
               <p className="mt-2 text-xs text-slate-500">

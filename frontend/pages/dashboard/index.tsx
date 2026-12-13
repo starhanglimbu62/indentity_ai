@@ -23,6 +23,8 @@ export default function Dashboard() {
   const [notifications, setNotifications] = useState<any[]>([])
   const [requests, setRequests] = useState<VerificationRequestSummary[]>([])
   const [credentials, setCredentials] = useState<CredentialSummary[]>([])
+  const [accountReference, setAccountReference] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -32,11 +34,12 @@ export default function Dashboard() {
     let active = true
 
     const load = async () => {
-      const [notificationsResult, requestsResult, credentialsResult] =
+      const [notificationsResult, requestsResult, credentialsResult, profileResult] =
         await Promise.allSettled([
           api.getNotifications(),
           api.getVerificationRequests(),
           api.getCredentials(),
+          api.getAccountProfile(),
         ])
 
       if (!active) return
@@ -51,6 +54,9 @@ export default function Dashboard() {
       }
       if (credentialsResult.status === 'fulfilled') {
         setCredentials(credentialsResult.value)
+      }
+      if (profileResult.status === 'fulfilled') {
+        setAccountReference(profileResult.value.account_reference)
       }
       setLoading(false)
     }
@@ -186,6 +192,36 @@ export default function Dashboard() {
             </Link>
           )}
         </section>
+
+        {!loading && accountReference && (
+          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h2 className="font-bold text-slate-900">Your account reference</h2>
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+                  Share this reference with a bank so it can request your verification. It does not reveal your name, email, or identity data.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(accountReference)
+                    setCopied(true)
+                  } catch {
+                    setCopied(false)
+                  }
+                }}
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+              >
+                {copied ? 'Copied' : 'Copy reference'}
+              </button>
+            </div>
+            <p className="mt-4 break-all rounded-lg bg-slate-50 px-3 py-2 font-mono text-sm text-slate-800">
+              {accountReference}
+            </p>
+          </section>
+        )}
 
         {error && (
           <div

@@ -196,7 +196,7 @@ export async function uploadIdentity(formData: FormData) {
 }
 
 export async function createVerificationRequest(payload: {
-  user_id: string;
+  account_reference: string;
   claim: string;
 }): Promise<BankRequestCreated> {
   return request<BankRequestCreated>("/api/verification/request/", {
@@ -304,8 +304,19 @@ export async function verifyRequest(
     bankAuth: true,
   });
 }
+export type AccountProfile = {
+  account_reference: string;
+};
+
+export async function getAccountProfile(): Promise<AccountProfile> {
+  return request<AccountProfile>("/api/accounts/me/", {
+    method: "GET",
+    auth: true,
+  });
+}
+
 export type RegisterResponse = {
-  user_id: string | number;
+  account_reference: string;
   access: string;
   refresh: string;
 };
@@ -324,6 +335,7 @@ const api = {
   getVerificationRequest,
   getCredentials,
   generateProof,
+  getAccountProfile,
   getBankRequests,
   getBankRequestDetail,
   bankLogin,
