@@ -8,7 +8,7 @@ from .models import VerificationRequest
 
 
 class VerificationRequestCreateSerializer(serializers.Serializer):
-    user_id = serializers.IntegerField()
+    account_reference = serializers.UUIDField()
     claim = serializers.ChoiceField(choices=(CLAIM_AGE_OVER_18,))
     bank_code = serializers.CharField(max_length=50, required=False)
 

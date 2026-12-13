@@ -197,7 +197,7 @@ class BankAuthAPITests(TestCase):
 
         self.client.force_authenticate(user=None)
         payload = {
-            "user_id": user_with_credential.pk,
+            "account_reference": str(user_with_credential.account_reference),
             "claim": "AGE_OVER_18",
         }
 
@@ -219,7 +219,7 @@ class BankAuthAPITests(TestCase):
 
         missing_credential_response = self.client.post(
             "/api/verification/request/",
-            {**payload, "user_id": user_without_credential.pk},
+            {**payload, "account_reference": str(user_without_credential.account_reference)},
             format="json",
         )
         self.assertEqual(missing_credential_response.status_code, 404)
@@ -271,7 +271,7 @@ class BankAuthAPITests(TestCase):
 
         request_response = self.client.post(
             "/api/verification/request/",
-            {"user_id": customer.pk, "claim": "AGE_OVER_18"},
+            {"account_reference": str(customer.account_reference), "claim": "AGE_OVER_18"},
             format="json",
         )
         self.assertEqual(request_response.status_code, 201, request_response.data)

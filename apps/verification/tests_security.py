@@ -32,7 +32,7 @@ class VerificationSecurityTests(TestCase):
         self.client.force_authenticate(user=self.user_a)
         resp = self.client.post('/api/verification/request/', data={
             'bank_code': 'TEST',
-            'user_id': str(self.user_b.id),
+            'account_reference': str(self.user_b.account_reference),
             'claim': 'AGE_OVER_18',
         }, format='json')
         # non-staff must be forbidden from creating bank verification requests
@@ -42,7 +42,7 @@ class VerificationSecurityTests(TestCase):
         self.client.force_authenticate(user=self.staff)
         resp = self.client.post('/api/verification/request/', data={
             'bank_code': 'TEST',
-            'user_id': str(self.user_b.id),
+            'account_reference': str(self.user_b.account_reference),
             'claim': 'AGE_OVER_18',
         }, format='json')
         self.assertEqual(resp.status_code, 201)
@@ -71,6 +71,99 @@ class VerificationSecurityTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertNotIn({'id': str(operator.id)}, response.data)
+
+    def test_unknown_reference_returns_uniform_not_found(self):
+        self.client.force_authenticate(user=self.staff)
+
+        response = self.client.post(
+            "/api/verification/request/",
+            {
+                "bank_code": "TEST",
+                "account_reference": "00000000-0000-4000-8000-000000000000",
+                "claim": "AGE_OVER_18",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(
+            response.data,
+            {"error": "No eligible account found for this reference."},
+        )
+
+    def test_ineligible_subject_returns_the_same_not_found_body(self):
+        user_without_credential = User.objects.create_user(
+            username="no-credential",
+            email="no-credential@example.com",
+            password="pass",
+        )
+        self.client.force_authenticate(user=self.staff)
+
+        missing_credential = self.client.post(
+            "/api/verification/request/",
+            {
+                "bank_code": "TEST",
+                "account_reference": str(user_without_credential.account_reference),
+                "claim": "AGE_OVER_18",
+            },
+            format="json",
+        )
+        unknown_reference = self.client.post(
+            "/api/verification/request/",
+            {
+                "bank_code": "TEST",
+                "account_reference": "00000000-0000-4000-8000-000000000001",
+                "claim": "AGE_OVER_18",
+            },
+            format="json",
+        )
+
+        self.assertEqual(missing_credential.status_code, 404)
+        self.assertEqual(missing_credential.data, unknown_reference.data)
+
+    def test_bank_operator_reference_returns_uniform_not_found(self):
+        bank_operator = User.objects.create_user(
+            username="bank-operator-target",
+            email="bank-operator-target@example.com",
+            password="pass",
+            bank=self.bank,
+        )
+        VerifiableCredential.objects.create(
+            user=bank_operator,
+            credential_hash="bank-operator-credential",
+        )
+        self.client.force_authenticate(user=self.staff)
+
+        response = self.client.post(
+            "/api/verification/request/",
+            {
+                "bank_code": "TEST",
+                "account_reference": str(bank_operator.account_reference),
+                "claim": "AGE_OVER_18",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(
+            response.data,
+            {"error": "No eligible account found for this reference."},
+        )
+
+    def test_malformed_reference_is_rejected_without_server_error(self):
+        self.client.force_authenticate(user=self.staff)
+
+        response = self.client.post(
+            "/api/verification/request/",
+            {
+                "bank_code": "TEST",
+                "account_reference": "not-a-uuid",
+                "claim": "AGE_OVER_18",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
 
     def test_user_cannot_approve_other_users_request(self):
         # staff creates request for user_b

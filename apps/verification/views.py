@@ -26,6 +26,9 @@ from .serializers import (
 )
 
 
+ELIGIBLE_ACCOUNT_ERROR = "No eligible account found for this reference."
+
+
 def _consent_decision_prefetch():
     return Prefetch(
         "consent_decisions",
@@ -40,8 +43,8 @@ class CreateVerificationRequestView(APIView):
 
     Security: Only staff users (representing banks) are allowed to create
     verification requests via this endpoint. The caller must supply bank_code
-    and user_id of the subject. Non-staff users are NOT allowed to create
-    arbitrary bank requests here.
+    and the subject's opaque account reference. Non-staff users are NOT
+    allowed to create arbitrary bank requests here.
     """
 
     authentication_classes = [BankAPIKeyAuthentication, JWTAuthentication]
@@ -55,24 +58,30 @@ class CreateVerificationRequestView(APIView):
         if supplied_bank_code and supplied_bank_code.casefold() != bank.bank_code.casefold():
             return Response({"error": "Bank identity does not match credentials."}, status=status.HTTP_403_FORBIDDEN)
 
-        try:
-            target_user = User.objects.get(pk=serializer.validated_data["user_id"])
-        except User.DoesNotExist:
-            return Response({"error": "User not found."}, status=status.HTTP_404_NOT_FOUND)
+        target_user = User.objects.filter(
+            account_reference=serializer.validated_data["account_reference"],
+            is_staff=False,
+            bank__isnull=True,
+        ).first()
 
-        credential = (
-            VerifiableCredential.objects.filter(
-                user=target_user,
-                status=CredentialStatus.ACTIVE,
-                is_active=True,
+        credential = None
+        if target_user is not None:
+            credential = (
+                VerifiableCredential.objects.filter(
+                    user=target_user,
+                    status=CredentialStatus.ACTIVE,
+                    is_active=True,
+                )
+                .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()))
+                .order_by("-issued_at")
+                .first()
             )
-            .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()))
-            .order_by("-issued_at")
-            .first()
-        )
 
-        if not credential:
-            return Response({"error": "No active credential exists for the user."}, status=status.HTTP_404_NOT_FOUND)
+        if target_user is None or credential is None:
+            return Response(
+                {"error": ELIGIBLE_ACCOUNT_ERROR},
+                status=status.HTTP_404_NOT_FOUND,
+            )
 
         try:
             verification_request = VerificationService.create_request(

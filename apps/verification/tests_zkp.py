@@ -47,7 +47,7 @@ class ZKPIntegrationTests(TestCase):
             "/api/verification/request/",
             {
                 "bank_code": self.bank.bank_code,
-                "user_id": self.user.pk,
+                "account_reference": str(self.user.account_reference),
                 "claim": "AGE_OVER_18",
             },
             format="json",

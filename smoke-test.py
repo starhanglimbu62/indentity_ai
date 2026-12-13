@@ -461,7 +461,7 @@ def main() -> int:
         {
             "bank_code": BANK_CODE,
 
-            "user_id": user.id,
+            "account_reference": str(user.account_reference),
 
             "claim": "AGE_OVER_18",
         },
@@ -723,7 +723,7 @@ def main() -> int:
         "/api/verification/request/",
         {
             "bank_code": BANK_CODE,
-            "user_id": user.id,
+            "account_reference": str(user.account_reference),
             "claim": "AGE_OVER_18",
         },
         format="json",
@@ -848,7 +848,7 @@ def main() -> int:
         "/api/verification/request/",
         {
             "bank_code": BANK_CODE,
-            "user_id": user.id,
+            "account_reference": str(user.account_reference),
             "claim": "AGE_OVER_18",
         },
         format="json",
