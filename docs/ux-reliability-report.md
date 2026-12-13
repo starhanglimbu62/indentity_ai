@@ -13,19 +13,23 @@
 - Aligned bank account selection with the API's reduced response and display only the account identifier. Bank dashboards and detail pages provide explicit status refresh controls.
 - Removed a bank-detail label that expected fields absent from the intentionally minimal bank-scoped response.
 - Removed copy claiming that proof generation is automatically in progress. Consent/result UI now calls out the mock identity integrations and missing proof-to-credential binding before the user approves.
+- Bound the AGE_OVER_18 proof to the credential's verified source DOB through a MiMC commitment, and made verification reject mismatched commitments, request IDs, claims, and stale timestamps.
+- Replaced mutable request-level consent with an append-only, policy-versioned `ConsentDecision` ledger required for proof generation and verification.
+- Anchored credential issuance and revocation in an append-only, tamper-evident local trust ledger, with verification failing closed on invalid or revoked anchors.
 - Added regression coverage for credential ownership/minimal fields, CORS preflight, consent-gated proof generation, source-DOB requirements, and the proof-to-bank-result API path.
 
 ## Remaining material risks
 
 | Priority | Finding | Impact / required follow-up |
 |---|---|---|
-| Critical | AGE_OVER_18 proves an inequality for a supplied DOB but does not prove that DOB belongs to the issued credential. OCR and NIDMC are mocks. | A VERIFIED prototype result is not trustworthy identity or age evidence. Bind the proof to a cryptographically verifiable credential commitment and replace mocks before any real decision. |
+| Critical | OCR and NIDMC are mocks, so a VERIFIED result does not rest on an authoritative identity source. | The proof now binds age to the credential, but the credential still originates from mocked extraction/verification. Replace mocks with approved providers before any real decision. |
 | High | Bank account search reveals whether a query matches, and the current user IDs are stable sequential database IDs. | Enables account discovery and cross-request correlation. Replace search with a consented, scoped, non-enumerable onboarding/identifier design before production. |
 | High | Existing credentials have no source-document relation after the additive migration. | They remain usable for existing request paths but cannot use the new holder proof path; generation fails closed. Establish provenance before issuing/relinking historical credentials. |
-| High | Consent is stored as mutable request state and a timestamp, not an immutable, policy-versioned decision record. | Insufficient auditability and revocation/policy evidence for regulated consent. Add a durable consent-decision record before production. |
 | Medium | User access tokens and bank API keys are held in browser `sessionStorage`; access-token refresh/recovery was not exercised. | XSS can expose browser-held credentials, and expired sessions may fail without a smooth recovery path. Review token custody and implement/test expiry handling. |
 | Medium | No automated browser E2E runner is declared. | Manual browser results are not repeatable in CI. Add a supported browser test framework only when the project adopts one and its dependency/tooling policy is agreed. |
 
+Resolved since the original report: the DOB-to-credential binding gap and the mutable-consent gap. The proof is bound to a credential commitment, and consent is an immutable policy-versioned decision record.
+
 ## Decision
 
-The full demo workflow now completes in a real browser and persists its result across bank-dashboard reload. This validates wiring and usability only. Do not market or deploy the result as a production-grade proof of a verified user's age until the critical credential-binding and real-identity-source gaps are closed.
+The full demo workflow now completes in a real browser and persists its result across bank-dashboard reload. This validates wiring and usability only. Do not market or deploy the result as a production-grade proof of a verified user's age until the mocked identity source is replaced and the remaining privacy gaps are closed.

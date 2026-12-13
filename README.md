@@ -816,15 +816,15 @@ Do **not** use this repository with real:
 
 Current limitations include:
 
-* mocked external identity verification
-* placeholder credential generation
-* incomplete ZKP implementation
-* incomplete production access control
-* local development storage
-* incomplete compliance controls
-* incomplete production-grade document protection
+* mocked external identity verification (OCR and NIDMC)
+* a local, single-node trust ledger rather than a distributed or permissioned blockchain network
+* bank account search that can reveal whether a matching account exists
+* incomplete production access control, rate limiting, and token lifecycle
+* local development storage and SQLite defaults
+* incomplete retention, deletion, monitoring, backup, and recovery controls
+* secrets that may have been committed in earlier Git history and not yet rotated
 
-Use synthetic test data during development.
+The AGE_OVER_18 proof is bound to the credential's verified source DOB and consent is recorded in an append-only policy-versioned ledger, but the identity source is still a mock. Use synthetic test data during development.
 
 ---
 

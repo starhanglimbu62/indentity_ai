@@ -8,7 +8,7 @@
 
 IdentityAI remains a prototype: it is a modular Django monolith with a Next.js frontend and an AGE_OVER_18 Circom/SnarkJS proof flow. Follow-up changes have removed verifier-success fallbacks, hardened bank credentials and authorization, required explicit consent, reduced identity disclosure, and eliminated NID from audit metadata. The full Django suite and an isolated real-proof smoke flow currently pass.
 
-The platform is **not production-ready**. The circuit proves an age inequality for a supplied DOB but does not establish that the DOB belongs to the user's verified credential. OCR and NIDMC are mocks; consent is not recorded in an immutable, policy-versioned ledger; account search still reveals whether a matching account exists; and any secret previously committed in `.env` may remain in Git history. These are material assurance and privacy gaps, regardless of passing tests.
+The platform is **not production-ready**. The AGE_OVER_18 circuit now binds the DOB to a MiMC credential commitment, and verification checks the supplied commitment against the issued credential and its verified source document. OCR and NIDMC remain mocks, so the underlying identity source is not authoritative. Consent is now recorded in an append-only, policy-versioned `ConsentDecision` ledger, and credential issuance/revocation are anchored in a tamper-evident local hash chain. Account search still reveals whether a matching account exists, and any secret previously committed in `.env` may remain in Git history. These are material assurance and privacy gaps, regardless of passing tests.
 
 Validation uses the repository environment `env\\Scripts\\python.exe` (Python 3.14.6). No packages were installed. The end-to-end smoke test was run against an isolated in-memory database because the existing local `db.sqlite3` schema predates the current bank-key migration; that local database was left unmigrated.
 
@@ -22,13 +22,22 @@ The initial findings below describe the audited baseline. Follow-up changes in t
 - Removed NID from identity audit-event metadata. Verification responses disclose the requested claim and verification metadata only.
 - Validation with `env\\Scripts\\python.exe`: all 36 Django tests pass; `manage.py check` and `makemigrations --check --dry-run` pass. The backend smoke flow passes 27/27 checks with real proof generation and verification, using an isolated in-memory SQLite database. No packages were installed.
 
-These changes do **not** close all release blockers. The circuit still proves an age inequality for a supplied private DOB without binding that DOB to an issued credential or credential commitment. OCR and NIDMC remain mocks; there is no immutable, policy-versioned consent record; and user search still permits an authenticated bank to learn whether a matching account exists. Search results contain the current stable, sequential user ID rather than names or contact fields, so the ID itself is not a non-enumerable opaque identifier. Removing `.env` from the Git index does not remove any secret from Git history or rotate it. Keep the overall readiness status as **not production-ready**.
+These changes did **not** close all release blockers. The consent ledger and credential-binding gaps were closed later; see the next subsection.
+
+## Consent, trust-anchor, and credential-binding hardening (2026-12-13)
+
+- Consent decisions are stored in an append-only `ConsentDecision` ledger bound to the user, verification request, bank, claim, decision, timestamp, and policy version/hash. Model/queryset guards, database triggers, read-only admin, and `PROTECT` foreign keys make rows immutable. Proof generation and bank verification require a current approved decision and fail closed for missing, legacy, or policy-mismatched rows. `user_consented_at` remains only as a compatibility timestamp.
+- Credential issuance and revocation write to an append-only, hash-linked trust-anchor ledger (`apps/trust`). Only hashes and opaque references are stored, the chain head is tracked separately, and a narrow adapter seam allows a future Hyperledger Fabric or EVM backend. Issuance/revocation anchors share the credential transaction, revocation is staff-only and audit-logged, and bank verification fails closed when an anchor is invalid or revoked.
+- The AGE_OVER_18 proof now binds the verified source DOB to a MiMC credential commitment. Verification compares the supplied commitment to the issued credential and rejects unsupported claims, mismatched request IDs, stale timestamps, and unanchored or revoked credentials.
+- Validation: the full Django suite passes 165 tests; `manage.py check` and `makemigrations --check --dry-run` report no issues; the isolated real-proof smoke flow passes 33/33 checks.
+
+OCR and NIDMC remain mocks, user search still permits an authenticated bank to learn whether a matching account exists, search returns stable sequential user IDs, and removing `.env` from the Git index does not remove a secret from history or rotate it. The system remains **not production-ready**.
 
 ## Manual E2E reliability follow-up
 
 The browser journey was exercised with synthetic data against local Django and Next.js servers and an isolated temporary SQLite database. Credential listing, bank CORS, account selection, request creation, notification review, explicit consent, proof generation, and bank-dashboard refresh are now wired. The full manual result and test matrix are documented in [manual-e2e-audit.md](./manual-e2e-audit.md) and [e2e-test-matrix.md](./e2e-test-matrix.md).
 
-The follow-up adds a nullable source-document relation for new credentials and a holder-authenticated proof-generation endpoint. It requires approved consent and an active credential linked to a verified source document with a DOB; historical credentials without established provenance fail closed. The browser demo completed through the existing SnarkJS verifier, but this does not close the DOB-to-credential binding issue or replace mocked OCR/NIDMC. The system remains **not production-ready**. Bank search currently returns stable sequential user IDs and still reveals match existence; consent remains mutable request state rather than an immutable, policy-versioned record.
+The follow-up adds a nullable source-document relation for new credentials and a holder-authenticated proof-generation endpoint. It requires approved consent and an active credential linked to a verified source document with a DOB; historical credentials without established provenance fail closed. The browser demo completed through the existing SnarkJS verifier. The later credential-binding and consent-ledger work above closes the DOB-to-credential binding and immutable-consent gaps, but mocked OCR/NIDMC still prevent an authoritative identity claim. The system remains **not production-ready**. Bank search currently returns stable sequential user IDs and still reveals match existence.
 
 ## Audited baseline architecture and technology
 
@@ -45,10 +54,10 @@ The follow-up adds a nullable source-document relation for new credentials and a
 - `User` extends Django `AbstractUser`, with unique email, optional unique phone number, and an identity-verified flag.
 - `IdentityDocument` stores an uploaded file, extracted NID, name, DOB, status, and processing timestamps. Raw file deletion is attempted after processing, but extracted sensitive fields remain persisted.
 - `VerifiableCredential` stores a user, hash, issuer, issue/expiry timestamps, status, active flag, and optional blockchain reference.
-- `VerificationRequest` relates a bank, user, and credential; it records claim, status, challenge, consent timestamp, verification timestamp, and expiry. Consent has no separate immutable record, policy version, or explicit denial timestamp.
+- `VerificationRequest` relates a bank, user, and credential; it records claim, status, challenge, consent timestamp, verification timestamp, and expiry. At the initial audit, consent had no separate immutable record, policy version, or explicit denial timestamp; the `ConsentDecision` ledger now covers those gaps.
 - At the initial audit, `Bank` stored an API key in plaintext. Follow-up changes replace it with a hashed key field, while retaining bank metadata, webhook URL, and active status.
 - `Notification` and `AuditEvent` store application metadata. Audit metadata accepts arbitrary JSON without a sensitive-field policy or append-only database enforcement.
-- The intended verification state machine is PENDING → APPROVED → VERIFIED, or PENDING → DENIED. Follow-up changes lock rows during sensitive transitions; database-level transition constraints and a separate immutable consent record remain outstanding.
+- The intended verification state machine is PENDING → APPROVED → VERIFIED, or PENDING → DENIED. Follow-up changes lock rows during sensitive transitions and record each decision in an immutable `ConsentDecision` ledger; database-level request-transition constraints remain outstanding.
 
 ## Audited baseline authentication and authorization
 
@@ -136,6 +145,8 @@ Consequently, the system must not claim that a bank result proves a claim about 
 | P0-5 | The age proof is not bound to an issued credential, and request/claim public signals are not validated against persisted request context. Any claim string can be created while success returns AGE_OVER_18. | `docs/age_over_18.circom`, `apps/verification/services.py`, `apps/verification/views.py` | Threat-model and redesign proof/credential binding; enforce supported claims and exact public-input/request equality before acceptance. |
 | P0-6 | Highly sensitive NID is written into audit metadata. | `apps/identity/services/__init__.py` | Remove direct identifiers from events and add metadata allowlisting/redaction tests. |
 | P0-7 | Root `.env` is tracked. Contents were intentionally not read; current Git history may retain any secrets. | Git tracked-file inventory; `.gitignore` | Stop tracking it while preserving the local file, provide a safe example file, rotate any exposed secrets, and assess history cleanup. |
+
+**P0 closure status (2026-12-13):** P0-1 through P0-6 are closed for their specific findings in the current tree, including the consent ledger (P0-4) and credential-bound proof validation (P0-5). General audit-metadata allowlisting and append-only audit storage remain tracked under P2-2. P0-7 is partially closed: `.env` is no longer tracked and `.env.example` is present, but secret rotation and Git-history cleanup remain owner actions. Closing these findings does not change the overall readiness status, because OCR/NIDMC are still mocks, bank search still leaks match existence, and operational controls remain unimplemented.
 
 ### P1 — Production blockers
 
