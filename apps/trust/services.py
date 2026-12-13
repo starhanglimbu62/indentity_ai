@@ -86,6 +86,10 @@ class BlockchainService:
                     head.save(update_fields=["latest_sequence", "latest_hash", "updated_at"])
                     return record
             except IntegrityError as error:
+                if _is_credential_event_collision(error):
+                    raise ValueError(
+                        "This credential event is already anchored."
+                    ) from error
                 if (
                     attempt + 1 == attempts
                     or not _is_sequence_collision(error)
@@ -171,4 +175,12 @@ def _is_sequence_collision(error):
         "trust_anchorrecord.sequence" in message
         or "trust_anchorrecord_sequence" in message
         or "anchorrecord_sequence" in message
+    )
+
+
+def _is_credential_event_collision(error):
+    message = str(error).lower()
+    return "trust_anchor_credential_event_unique" in message or (
+        "trust_anchorrecord.credential_id" in message
+        and "trust_anchorrecord.event_type" in message
     )

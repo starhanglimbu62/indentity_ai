@@ -34,7 +34,7 @@ class TrustModelTests(TestCase):
         return AnchorRecord.objects.create(**values)
 
     def test_ledger_head_is_limited_to_the_singleton_id(self):
-        head = LedgerHead.objects.create(pk=1)
+        head = LedgerHead.objects.get(pk=1)
 
         self.assertEqual(LedgerHead.objects.count(), 1)
         self.assertEqual(head.pk, 1)
@@ -227,7 +227,7 @@ class TrustServiceTests(TestCase):
         )
         previous_head = LedgerHead.objects.get(pk=1)
 
-        with self.assertRaises(IntegrityError):
+        with self.assertRaises(ValueError):
             BlockchainService.anchor_credential(
                 credential,
                 TrustAnchorEventType.CREDENTIAL_ISSUED,

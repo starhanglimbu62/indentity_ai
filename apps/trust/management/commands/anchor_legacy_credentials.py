@@ -33,25 +33,33 @@ class Command(BaseCommand):
 
             try:
                 with transaction.atomic():
+                    reference = credential.blockchain_reference
                     if not issued_exists:
-                        BlockchainService.anchor_credential(
+                        issued_anchor = BlockchainService.anchor_credential(
                             credential,
                             TrustAnchorEventType.CREDENTIAL_ISSUED,
                             source=TrustAnchorSource.BACKFILL,
                         )
+                        reference = issued_anchor.chain_reference
                         created_count += 1
 
                     if (
                         credential.status == CredentialStatus.REVOKED
                         and not revoked_exists
                     ):
-                        BlockchainService.anchor_credential(
+                        revoked_anchor = BlockchainService.anchor_credential(
                             credential,
                             TrustAnchorEventType.CREDENTIAL_REVOKED,
                             reason_code="OTHER",
                             source=TrustAnchorSource.BACKFILL,
                         )
+                        reference = revoked_anchor.chain_reference
                         created_count += 1
+
+                    if reference and reference != credential.blockchain_reference:
+                        VerifiableCredential.objects.filter(pk=credential.pk).update(
+                            blockchain_reference=reference
+                        )
             except Exception as error:
                 raise CommandError(
                     "Legacy credential backfill failed; no further credentials were processed."

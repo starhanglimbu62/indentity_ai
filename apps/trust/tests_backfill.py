@@ -41,6 +41,8 @@ class LegacyCredentialBackfillTests(TestCase):
         anchor = anchors.get()
         self.assertEqual(anchor.event_type, TrustAnchorEventType.CREDENTIAL_ISSUED)
         self.assertEqual(anchor.source, TrustAnchorSource.BACKFILL)
+        credential.refresh_from_db()
+        self.assertEqual(credential.blockchain_reference, anchor.chain_reference)
 
     def test_revoked_credential_gets_issued_then_other_backfill_revocation(self):
         credential = self.create_credential(status=CredentialStatus.REVOKED)
@@ -59,6 +61,11 @@ class LegacyCredentialBackfillTests(TestCase):
             all(anchor.source == TrustAnchorSource.BACKFILL for anchor in anchors)
         )
         self.assertEqual(anchors[1].reason_code, "OTHER")
+        credential.refresh_from_db()
+        self.assertEqual(
+            credential.blockchain_reference,
+            anchors[1].chain_reference,
+        )
 
     def test_expired_credential_gets_only_an_issued_anchor(self):
         credential = self.create_credential(status=CredentialStatus.EXPIRED)
@@ -68,6 +75,11 @@ class LegacyCredentialBackfillTests(TestCase):
         anchors = AnchorRecord.objects.filter(credential_id=credential.pk)
         self.assertEqual(anchors.count(), 1)
         self.assertEqual(anchors.get().event_type, TrustAnchorEventType.CREDENTIAL_ISSUED)
+        credential.refresh_from_db()
+        self.assertEqual(
+            credential.blockchain_reference,
+            anchors.get().chain_reference,
+        )
 
     def test_credential_with_an_existing_issued_anchor_is_skipped(self):
         credential = self.create_credential(status=CredentialStatus.REVOKED)

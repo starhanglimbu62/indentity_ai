@@ -34,10 +34,12 @@ Tests the core backend flow without the frontend:
 
 from __future__ import annotations
 
+import atexit
 import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -50,6 +52,35 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+# The smoke test writes real rows (including append-only consent decisions and
+# trust anchors), so it runs against a throwaway SQLite database by default.
+# Set SMOKE_TEST_USE_CONFIGURED_DB=1 to use the database from the environment.
+SMOKE_TEST_DB_PATH = None
+if os.getenv("SMOKE_TEST_USE_CONFIGURED_DB", "0") != "1":
+    fd, SMOKE_TEST_DB_PATH = tempfile.mkstemp(
+        prefix="identityai-smoke-",
+        suffix=".sqlite3",
+    )
+    os.close(fd)
+    os.environ["DATABASE_URL"] = ""
+    os.environ["DB_NAME"] = SMOKE_TEST_DB_PATH
+    os.environ["DEBUG"] = "True"
+
+
+def _remove_smoke_database() -> None:
+    if not SMOKE_TEST_DB_PATH:
+        return
+    from django.db import connections
+
+    connections.close_all()
+    try:
+        os.unlink(SMOKE_TEST_DB_PATH)
+    except OSError:
+        pass
+
+
+atexit.register(_remove_smoke_database)
+
 os.environ.setdefault(
     "DJANGO_SETTINGS_MODULE",
     "config.settings",
@@ -58,6 +89,11 @@ os.environ.setdefault(
 import django
 
 django.setup()
+
+if SMOKE_TEST_DB_PATH:
+    from django.core.management import call_command
+
+    call_command("migrate", verbosity=0, interactive=False)
 
 
 # ================================================================
@@ -159,7 +195,12 @@ def response_data(response) -> dict:
 def cleanup() -> None:
     """
     Remove only records created by this smoke test.
+
+    A throwaway database is discarded on exit, so there is nothing to clean.
     """
+
+    if SMOKE_TEST_DB_PATH:
+        return
 
     # Delete dependent objects first to avoid ProtectedError.
     VerificationRequest.objects.filter(
