@@ -1,4 +1,4 @@
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.views import APIView
@@ -20,7 +20,7 @@ class RegisterView(APIView):
 
         return Response(
             {
-                "user_id": user.id,
+                "account_reference": str(user.account_reference),
                 "access": str(refresh.access_token),
                 "refresh": str(refresh),
             },
@@ -60,9 +60,18 @@ class LoginView(APIView):
 
         return Response(
             {
-                "user_id": user.id,
+                "account_reference": str(user.account_reference),
                 "access": str(refresh.access_token),
                 "refresh": str(refresh),
             },
             status=status.HTTP_200_OK,
+        )
+
+
+class MeView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(
+            {"account_reference": str(request.user.account_reference)}
         )

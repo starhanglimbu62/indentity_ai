@@ -134,3 +134,69 @@ class AuthenticationTests(APITestCase):
 		)
 
 		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+
+class AccountReferenceAPITests(APITestCase):
+	def registration_payload(self):
+		return {
+			"legal_name": "Reference User",
+			"username": "reference-user",
+			"email": "reference-user@example.com",
+			"password": "Strong-password-123",
+		}
+
+	def test_registration_returns_account_reference_and_not_user_id(self):
+		response = self.client.post(
+			reverse("register"),
+			self.registration_payload(),
+			format="json",
+		)
+
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+		user = User.objects.get(username="reference-user")
+		self.assertEqual(
+			response.data["account_reference"],
+			str(user.account_reference),
+		)
+		self.assertNotIn("user_id", response.data)
+
+	def test_login_returns_account_reference_and_not_user_id(self):
+		user = User.objects.create_user(
+			username="reference-user",
+			email="reference-user@example.com",
+			password="Strong-password-123",
+		)
+
+		response = self.client.post(
+			reverse("login"),
+			{"username": "reference-user", "password": "Strong-password-123"},
+			format="json",
+		)
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.assertEqual(
+			response.data["account_reference"],
+			str(user.account_reference),
+		)
+		self.assertNotIn("user_id", response.data)
+
+	def test_me_requires_authentication(self):
+		response = self.client.get(reverse("account-me"))
+
+		self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+	def test_me_returns_only_the_account_reference(self):
+		user = User.objects.create_user(
+			username="reference-user",
+			email="reference-user@example.com",
+			password="Strong-password-123",
+		)
+		self.client.force_authenticate(user=user)
+
+		response = self.client.get(reverse("account-me"))
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.assertEqual(
+			response.data,
+			{"account_reference": str(user.account_reference)},
+		)
