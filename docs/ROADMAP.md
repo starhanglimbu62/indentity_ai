@@ -69,6 +69,7 @@ Notes:
 - [x] Bank-facing verification lifecycle coverage for the current V4 workflow
 - [x] Core bank-side operational validation and state enforcement
 - [x] Completion of the current bank integration baseline in the repository
+- [x] Record consent decisions in an append-only, policy-versioned ledger
 
 ## V0.5 - Bank Integration SDK (Completed)
 
@@ -91,8 +92,8 @@ Notes:
 
 ## Phase 6 - Distributed Trust and Credential Layer
 
-- [ ] Hyperledger Fabric or equivalent trust anchor
-- [ ] Credential anchoring and revocation support
+- [ ] Hyperledger Fabric deployment (local ledger adapter seam is in place)
+- [x] Credential anchoring and revocation support via a local tamper-evident trust-anchor ledger
 - [ ] Multi-bank trust isolation
 - [ ] Cross-organization verification federation
 - [ ] Recovery and disaster planning

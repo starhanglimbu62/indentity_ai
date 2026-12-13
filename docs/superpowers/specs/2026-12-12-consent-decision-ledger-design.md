@@ -1,7 +1,7 @@
 # Consent Decision Ledger
 
 **Date:** 2026-12-12
-**Status:** Proposed
+**Status:** Approved
 **Size:** Small change (1 migration, 1 service module, 3 enforcement sites, ~8 tests)
 
 ## Intent

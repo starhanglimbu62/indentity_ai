@@ -1,6 +1,6 @@
 # Trust Anchor Ledger (Blockchain Layer) Design
 
-**Status:** Proposed
+**Status:** Approved
 **Date:** 2026-12-12
 **Scope:** Phase 6 credential anchoring and revocation for IdentityAI.
 
