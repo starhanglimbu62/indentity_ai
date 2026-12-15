@@ -1,6 +1,10 @@
-﻿const API_BASE =
+const rawApiBase =
   process.env.NEXT_PUBLIC_API_BASE ||
+  process.env.NEXT_PUBLIC_API_URL ||
   "http://127.0.0.1:8000";
+
+// Normalize to the backend origin (API paths already include `/api/...`).
+const API_BASE = rawApiBase.replace(/\/+$/, "").replace(/\/api$/, "");
 
 type RequestOptions = RequestInit & {
   auth?: boolean;
