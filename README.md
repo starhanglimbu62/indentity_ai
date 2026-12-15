@@ -600,6 +600,8 @@ Frontend:
 http://localhost:3000
 ```
 
+For production/SEO metadata, set `NEXT_PUBLIC_SITE_URL` in `frontend/.env.local` (see `frontend/.env.example`) to the public site origin. It is used for canonical URLs, Open Graph URLs, `robots.txt`, and `sitemap.xml`. Private/authenticated routes are marked `noindex`.
+
 ---
 
 # 🧪 Testing
