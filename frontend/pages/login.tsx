@@ -1,47 +1,97 @@
+import Link from 'next/link'
+import { useRouter } from 'next/router'
 import { useState } from 'react'
 import Layout from '../src/components/Layout'
-import { useRouter } from 'next/router'
 import { login } from '../src/api/api'
 import { useAuth } from '../src/hooks/useAuth'
+import { Alert } from '../src/components/ui/Alert'
+import { Button } from '../src/components/ui/Button'
+import { Card } from '../src/components/ui/Card'
+import { PageHeader } from '../src/components/ui/PageHeader'
+import { TextField } from '../src/components/ui/Field'
 
 export default function Login() {
-  const [username, setUsername] = useState('')
+  const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const router = useRouter()
   const { setToken } = useAuth()
+  const nextPath = typeof router.query.next === 'string' && router.query.next.startsWith('/') ? router.query.next : '/dashboard'
 
-  const submit = async (e: any) => {
+  async function submit(e: any) {
     e.preventDefault()
-    setError(null)
+    if (loading) return
+    setError('')
     setLoading(true)
     try {
-      const resp: any = await login({ username: username.trim(), password })
-      if (resp && resp.access) {
-        setToken(resp.access)
-        const next = typeof router.query.next === 'string' ? router.query.next : ''
-        router.push(next.startsWith('/') ? next : '/dashboard')
-      } else {
-        setError('Login failed')
-      }
+      const res = await login(identifier.trim(), password)
+      setToken(res.access)
+      router.push(nextPath)
     } catch (err: any) {
-      setError(err?.data?.detail || err?.data?.error || 'Invalid username or password. Please try again.')
-    } finally { setLoading(false) }
+      setError(err?.message || 'Login failed. Check your details and try again.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
     <Layout>
-      <div className="mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <p className="text-sm font-semibold uppercase tracking-widest text-indigo-600">Welcome back</p>
-        <h1 className="mt-2 text-2xl font-bold text-slate-900">Log in to IdentityAI</h1>
-        <p className="mt-2 text-sm text-slate-500">Access your verified identity workspace.</p>
-        <form className="mt-8 space-y-5" onSubmit={submit}>
-          <label className="block text-sm font-semibold text-slate-700">Username or email<input required placeholder="you@example.com" value={username} onChange={e => setUsername(e.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-3 font-normal outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100" /></label>
-          <label className="block text-sm font-semibold text-slate-700">Password<input required type="password" placeholder="Enter your password" value={password} onChange={e => setPassword(e.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-3 font-normal outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100" /></label>
-          {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
-          <button type="submit" disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60">{loading && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />}{loading ? 'Logging in...' : 'Log in'}</button>
-        </form>
+      <div className="mx-auto max-w-md py-6 sm:py-10">
+        <Card className="p-6 sm:p-8">
+          <PageHeader
+            eyebrow="Account"
+            title="Log in"
+            description="Access your identity workspace to review requests and manage your credentials."
+          />
+
+          {error && <Alert tone="danger" className="mt-6">{error}</Alert>}
+
+          <form onSubmit={submit} className="mt-6 space-y-4">
+            <TextField
+              id="login-identifier"
+              label="Username or email"
+              name="username"
+              type="text"
+              autoComplete="username"
+              placeholder="you@example.com"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              required
+              disabled={loading}
+            />
+            <TextField
+              id="login-password"
+              label="Password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="Enter your password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              disabled={loading}
+            />
+            <Button type="submit" variant="primary" loading={loading} className="w-full">
+              {loading ? 'Signing in…' : 'Log in'}
+            </Button>
+          </form>
+
+          <div className="mt-6 space-y-2 border-t border-line pt-5 text-sm text-muted-foreground">
+            <p>
+              New to IdentityAI?{' '}
+              <Link href="/register" className="font-medium text-secondary hover:underline">
+                Create an account
+              </Link>
+            </p>
+            <p>
+              Signing in as a bank?{' '}
+              <Link href="/bank/login" className="font-medium text-secondary hover:underline">
+                Bank sign in
+              </Link>
+            </p>
+          </div>
+        </Card>
       </div>
     </Layout>
   )

@@ -3,6 +3,17 @@ import Layout from '../../src/components/Layout'
 import { useEffect, useState } from 'react'
 import api from '../../src/api/api'
 import { useRequireAuth } from '../../src/hooks/useRequireAuth'
+import { Alert } from '../../src/components/ui/Alert'
+import { ButtonLink } from '../../src/components/ui/Button'
+import { Card } from '../../src/components/ui/Card'
+import { EmptyState } from '../../src/components/ui/EmptyState'
+import { PageHeader } from '../../src/components/ui/PageHeader'
+import { Spinner } from '../../src/components/ui/Spinner'
+
+function formatDate(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+}
 
 export default function NotificationsPage() {
   const ready = useRequireAuth()
@@ -19,124 +30,86 @@ export default function NotificationsPage() {
 
         const unread = data.filter((item) => !item.is_read)
         if (unread.length > 0) {
-          await Promise.allSettled(
-            unread.map((item) => api.markNotificationAsRead(item.id))
-          )
-          setNotifications((current) =>
-            current.map((item) => ({ ...item, is_read: true }))
-          )
+          await Promise.allSettled(unread.map((item) => api.markNotificationAsRead(item.id)))
+          setNotifications((current) => current.map((item) => ({ ...item, is_read: true })))
         }
       } catch (err: any) {
-        setError(
-          err?.data?.detail ||
-            err?.data?.error ||
-            'We could not load your notifications. Please try again.'
-        )
+        setError(err?.data?.detail || err?.data?.error || 'We could not load your notifications. Please try again.')
         setLoading(false)
       }
     }
-
-    if (ready) {
-      void fetchNotifications()
-    }
+    if (ready) void fetchNotifications()
   }, [ready])
+
+  const unreadCount = notifications.filter((n) => !n.is_read).length
 
   return (
     <Layout>
       <div className="mx-auto max-w-3xl space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-widest text-indigo-600">
-              Alerts
-            </p>
-            <h1 className="mt-2 text-2xl font-bold text-slate-900">
-              Notifications
-            </h1>
-            <p className="mt-2 text-sm text-slate-500">
-              Requests and results that need your attention.
-            </p>
-          </div>
-          <Link
-            href="/dashboard"
-            className="inline-flex min-h-[44px] items-center text-sm font-semibold text-indigo-600 hover:text-indigo-700"
-          >
-            ← Back to dashboard
-          </Link>
-        </div>
+        <PageHeader
+          eyebrow="Alerts"
+          title="Notifications"
+          description="Requests and results that need your attention."
+          actions={<Link href="/dashboard" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-secondary hover:underline">Back to dashboard</Link>}
+        />
 
         {loading && (
-          <div
-            role="status"
-            className="rounded-lg border border-slate-200 bg-slate-50 p-8 text-center"
-          >
-            <div
-              aria-hidden="true"
-              className="inline-flex h-8 w-8 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-600"
-            />
-            <p className="mt-2 text-sm text-slate-600">
-              Loading notifications...
-            </p>
-          </div>
+          <Card className="p-8">
+            <div className="flex items-center gap-3 text-sm text-muted-foreground" role="status" aria-live="polite">
+              <Spinner />
+              <span>Loading notifications...</span>
+            </div>
+          </Card>
         )}
 
-        {error && (
-          <div
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
-          >
-            {error}
-          </div>
-        )}
+        {error && <Alert tone="danger">{error}</Alert>}
 
         {!loading && !error && notifications.length === 0 && (
-          <div className="rounded-lg border border-slate-200 bg-white p-8 text-center shadow-sm">
-            <p className="text-sm text-slate-600">No notifications yet.</p>
-            <Link
-              href="/dashboard"
-              className="mt-3 inline-flex min-h-[40px] items-center text-sm font-semibold text-indigo-600 hover:text-indigo-700"
-            >
-              Back to dashboard
-            </Link>
-          </div>
+          <EmptyState title="No notifications yet" description="When a bank sends a request or a result is ready, you'll see it here.">
+            <ButtonLink href="/dashboard" variant="secondary">Back to dashboard</ButtonLink>
+          </EmptyState>
         )}
 
         {!loading && !error && notifications.length > 0 && (
           <div className="space-y-3">
-            {notifications.map((notif) => {
-              const isResult = notif.type === 'VERIFICATION_RESULT'
-              return (
-                <div
-                  key={notif.id}
-                  className="rounded-lg border border-slate-200 bg-white p-4 transition hover:border-indigo-200"
-                >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex-1">
-                      <p className="font-semibold text-slate-900">
-                        {notif.title}
-                      </p>
-                      <p className="mt-1 text-sm leading-6 text-slate-600">
-                        {notif.message}
-                      </p>
-                      <p className="mt-2 text-xs text-slate-500">
-                        {new Date(notif.created_at).toLocaleString()}
-                      </p>
-                    </div>
-                    {notif.verification_request_id && (
-                      <Link
-                        href={
-                          isResult
-                            ? `/verification/result/${notif.verification_request_id}`
-                            : `/verification/consent/${notif.verification_request_id}`
-                        }
-                        className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition hover:bg-indigo-700"
-                      >
-                        {isResult ? 'View result' : 'Review'}
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
+            {unreadCount > 0 && (
+              <p className="text-sm text-muted-foreground">
+                <span className="font-medium text-primary">{unreadCount}</span> unread
+              </p>
+            )}
+            <ul className="space-y-3">
+              {notifications.map((notif) => {
+                const isResult = notif.type === 'VERIFICATION_RESULT'
+                return (
+                  <li key={notif.id}>
+                    <Card className="p-5">
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0">
+                          <div className="flex items-start gap-2">
+                            {!notif.is_read && <span aria-label="Unread" className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-secondary" />}
+                            <div>
+                              <p className="font-semibold text-primary">{notif.title}</p>
+                              <p className="mt-1 text-sm leading-6 text-muted-foreground">{notif.message}</p>
+                              <p className="mt-2 text-xs text-muted-foreground">{formatDate(notif.created_at)}</p>
+                            </div>
+                          </div>
+                        </div>
+                        {notif.verification_request_id && (
+                          <ButtonLink
+                            href={isResult ? `/verification/result/${notif.verification_request_id}` : `/verification/consent/${notif.verification_request_id}`}
+                            variant={isResult ? 'secondary' : 'primary'}
+                            size="sm"
+                            className="shrink-0"
+                          >
+                            {isResult ? 'View result' : 'Review'}
+                          </ButtonLink>
+                        )}
+                      </div>
+                    </Card>
+                  </li>
+                )
+              })}
+            </ul>
           </div>
         )}
       </div>

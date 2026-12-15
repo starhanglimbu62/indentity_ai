@@ -1,31 +1,35 @@
-import Layout from '../../src/components/Layout'
-import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/router'
-import api from '../../src/api/api'
+import { useState } from 'react'
+import Layout from '../../src/components/Layout'
+import { bankLogin } from '../../src/api/api'
+import { Alert } from '../../src/components/ui/Alert'
+import { Button } from '../../src/components/ui/Button'
+import { Card } from '../../src/components/ui/Card'
+import { PageHeader } from '../../src/components/ui/PageHeader'
+import { TextField } from '../../src/components/ui/Field'
 
-export default function BankLoginPage() {
+export default function BankLogin() {
   const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
-  const submit = async (e: any) => {
+  const onSubmit = async (e: any) => {
     e.preventDefault()
-    setError(null)
+    if (loading) return
+    setError('')
     setLoading(true)
     try {
-      const result = await api.bankLogin({ email, password })
-      sessionStorage.setItem(
-        'bank',
-        JSON.stringify({ id: result.id, name: result.name })
-      )
+      const result = await bankLogin(email.trim(), password)
+      sessionStorage.setItem('bank', JSON.stringify(result.bank))
       sessionStorage.setItem('bank_access', result.access)
       sessionStorage.setItem('bank_refresh', result.refresh)
       sessionStorage.removeItem('bank_api_key')
       router.push('/bank/dashboard')
     } catch (err: any) {
-      setError(err?.data?.detail || err?.data?.error || 'We could not sign you in. Check your email and password.')
+      setError(err?.message || 'Login failed. Check your credentials and try again.')
     } finally {
       setLoading(false)
     }
@@ -33,59 +37,55 @@ export default function BankLoginPage() {
 
   return (
     <Layout>
-      <div className="mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <div className="text-center">
-          <p className="text-sm font-semibold uppercase tracking-widest text-indigo-600">Bank Portal</p>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900">Sign in to your account</h1>
-          <p className="mt-2 text-sm text-slate-500">Access the IdentityAI verification platform</p>
-        </div>
+      <div className="mx-auto max-w-md py-6 sm:py-10">
+        <Card className="p-6 sm:p-8">
+          <PageHeader
+            eyebrow="Bank portal"
+            title="Bank sign in"
+            description="Sign in to create verification requests and view results."
+          />
 
-        <form onSubmit={submit} className="mt-8 space-y-4">
-          <label className="block text-sm font-semibold text-slate-700">
-            Email
-            <input
+          {error && <Alert tone="danger" className="mt-6">{error}</Alert>}
+
+          <form onSubmit={onSubmit} className="mt-6 space-y-4">
+            <TextField
+              id="bank-email"
+              label="Work email"
+              name="email"
               type="email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              placeholder="bank@example.com"
               autoComplete="username"
-              className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-3 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+              placeholder="you@bank.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               required
+              disabled={loading}
             />
-          </label>
-
-          <label className="block text-sm font-semibold text-slate-700">
-            Password
-            <input
+            <TextField
+              id="bank-password"
+              label="Password"
+              name="password"
               type="password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              placeholder="Your password"
               autoComplete="current-password"
-              className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-3 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+              placeholder="Enter your password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               required
+              disabled={loading}
             />
-          </label>
+            <Button type="submit" variant="primary" loading={loading} className="w-full">
+              {loading ? 'Signing in…' : 'Sign in'}
+            </Button>
+          </form>
 
-          {error && (
-            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-              {error}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {loading && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />}
-            {loading ? 'Signing in...' : 'Sign in'}
-          </button>
-        </form>
-
-        <p className="mt-4 text-center text-sm text-slate-500">
-          Bank login credentials are created by an administrator.
-        </p>
+          <div className="mt-6 border-t border-line pt-5 text-sm text-muted-foreground">
+            <p>
+              Looking for your personal account?{' '}
+              <Link href="/login" className="font-medium text-secondary hover:underline">
+                Customer sign in
+              </Link>
+            </p>
+          </div>
+        </Card>
       </div>
     </Layout>
   )

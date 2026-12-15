@@ -21,8 +21,12 @@ export type LoginPayload = {
 };
 
 export type BankLoginResponse = {
-  id: string;
-  name: string;
+  bank: {
+    id: string;
+    name: string;
+    bank_code?: string;
+    [key: string]: unknown;
+  };
   access: string;
   refresh: string;
 };
@@ -164,17 +168,29 @@ async function request<T>(
 
   return data as T;
 }
-export async function login(payload: LoginPayload) {
-  return request("/api/accounts/login/", {
+export async function login(payload: LoginPayload | string, password?: string) {
+  const body = typeof payload === 'string' ? { username: payload, password: password || '' } : payload
+  return request<{ access: string; refresh?: string }>("/api/accounts/login/", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
   });
 }
 
 export async function register(
-  payload: RegisterPayload
+  payload: RegisterPayload | string,
+  password?: string,
+  extras?: { email?: string; legal_name?: string; phone_number?: string }
 ): Promise<RegisterResponse> {
+  const body: RegisterPayload = typeof payload === 'string'
+    ? {
+        username: payload,
+        password: password || '',
+        email: extras?.email || '',
+        legal_name: extras?.legal_name || '',
+        phone_number: extras?.phone_number,
+      }
+    : payload
   return request<RegisterResponse>(
     "/api/accounts/register/",
     {
@@ -182,9 +198,28 @@ export async function register(
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(body),
     }
   );
+}
+
+export function getApiErrorMessage(err: unknown, fallback: string): string {
+  const e = err as any
+  const data = e?.data
+  if (typeof data === 'string' && data.trim()) return data
+  if (data && typeof data === 'object') {
+    for (const key of ['detail', 'error', 'message', 'non_field_errors']) {
+      const v = (data as any)[key]
+      if (typeof v === 'string' && v.trim()) return v
+      if (Array.isArray(v) && typeof v[0] === 'string') return v[0]
+    }
+    for (const v of Object.values(data as Record<string, unknown>)) {
+      if (typeof v === 'string' && v.trim()) return v
+      if (Array.isArray(v) && typeof v[0] === 'string') return v[0]
+    }
+  }
+  if (e?.message && typeof e.message === 'string') return e.message
+  return fallback
 }
 
 export async function uploadIdentity(formData: FormData) {
@@ -281,14 +316,12 @@ export async function getBankRequestDetail(
   });
 }
 
-export async function bankLogin(payload: {
-  email: string;
-  password: string;
-}) {
+export async function bankLogin(payload: { email: string; password: string } | string, password?: string) {
+  const body = typeof payload === 'string' ? { email: payload, password: password || '' } : payload
   return request<BankLoginResponse>("/api/banks/login/", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
   });
 }
 

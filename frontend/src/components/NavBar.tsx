@@ -2,6 +2,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../hooks/useAuth'
+import { Button, ButtonLink } from './ui/Button'
+import { cx } from '../lib/cx'
 
 const consumerLinks = [
   { href: '/dashboard', label: 'Dashboard' },
@@ -11,8 +13,13 @@ const consumerLinks = [
 ]
 
 const bankLinks = [
-  { href: '/bank/dashboard', label: 'Dashboard' },
+  { href: '/bank/dashboard', label: 'Bank dashboard' },
   { href: '/bank/request', label: 'New request' },
+]
+
+const publicLinks = [
+  { href: '/', label: 'Home' },
+  { href: '/bank', label: 'For banks' },
 ]
 
 export default function NavBar() {
@@ -35,8 +42,10 @@ export default function NavBar() {
     }
   }, [router.pathname])
 
-  const isActive = (href: string) =>
-    router.pathname === href || router.pathname.startsWith(`${href}/`)
+  const isActive = (href: string) => {
+    if (href === '/') return router.pathname === '/'
+    return router.pathname === href || router.pathname.startsWith(`${href}/`)
+  }
 
   const logOut = () => {
     setToken(null)
@@ -46,23 +55,35 @@ export default function NavBar() {
 
   const signOutBank = () => {
     sessionStorage.removeItem('bank')
+    sessionStorage.removeItem('bank_access')
+    sessionStorage.removeItem('bank_refresh')
     sessionStorage.removeItem('bank_api_key')
     setBank(null)
     setMenuOpen(false)
     router.push('/bank/login')
   }
 
-  const links = isBankArea ? (bank ? bankLinks : []) : token ? consumerLinks : []
+  const links = isBankArea ? (bank ? bankLinks : []) : token ? consumerLinks : publicLinks
+
+  const linkClass = (href: string) =>
+    cx(
+      'flex min-h-[44px] items-center rounded-lg px-3 text-sm font-medium transition',
+      isActive(href)
+        ? 'bg-secondary/10 text-secondary font-semibold'
+        : 'text-muted-foreground hover:bg-muted hover:text-primary'
+    )
 
   return (
-    <nav className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur">
+    <nav className="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-4">
           <Link
             href={isBankArea ? '/bank' : '/'}
-            className="flex min-h-[44px] items-center gap-2 rounded-lg text-lg font-bold tracking-tight text-slate-950"
+            className="flex min-h-[44px] items-center gap-2 rounded-lg text-lg font-semibold tracking-tight text-primary"
           >
-            <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm text-white">I</span>
+            <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-white">
+              I
+            </span>
             <span className="truncate">IdentityAI</span>
           </Link>
 
@@ -73,7 +94,7 @@ export default function NavBar() {
                   key={link.href}
                   href={link.href}
                   aria-current={isActive(link.href) ? 'page' : undefined}
-                  className={`flex min-h-[40px] items-center rounded-lg px-3 text-sm font-medium transition ${isActive(link.href) ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}
+                  className={linkClass(link.href)}
                 >
                   {link.label}
                 </Link>
@@ -86,31 +107,26 @@ export default function NavBar() {
           <div className="hidden items-center gap-2 md:flex">
             {isBankArea ? (
               bank ? (
-                <button
-                  onClick={signOutBank}
-                  className="flex min-h-[40px] items-center rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700"
-                >
+                <Button variant="secondary" size="sm" onClick={signOutBank}>
                   Sign out
-                </button>
+                </Button>
               ) : (
-                <Link
-                  href="/bank/login"
-                  className="flex min-h-[40px] items-center rounded-lg bg-indigo-600 px-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
-                >
+                <ButtonLink href="/bank/login" variant="primary" size="sm">
                   Bank sign in
-                </Link>
+                </ButtonLink>
               )
             ) : token ? (
-              <button
-                onClick={logOut}
-                className="flex min-h-[40px] items-center rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700"
-              >
+              <Button variant="secondary" size="sm" onClick={logOut}>
                 Log out
-              </button>
+              </Button>
             ) : (
               <>
-                <Link href="/login" className="flex min-h-[40px] items-center px-2 text-sm font-medium text-slate-600 hover:text-slate-950">Log in</Link>
-                <Link href="/register" className="flex min-h-[40px] items-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700">Create account</Link>
+                <Link href="/login" className="flex min-h-[44px] items-center px-2 text-sm font-medium text-muted-foreground hover:text-primary">
+                  Log in
+                </Link>
+                <ButtonLink href="/register" variant="primary" size="sm">
+                  Create account
+                </ButtonLink>
               </>
             )}
           </div>
@@ -121,54 +137,50 @@ export default function NavBar() {
             aria-expanded={menuOpen}
             aria-controls="mobile-nav"
             aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-            className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-300 text-slate-700 transition hover:bg-slate-100 md:hidden"
+            className="flex h-11 w-11 items-center justify-center rounded-lg border border-line text-primary transition hover:bg-muted md:hidden"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
-              {menuOpen ? (
-                <path d="M6 6l12 12M18 6L6 18" />
-              ) : (
-                <path d="M4 7h16M4 12h16M4 17h16" />
-              )}
+              {menuOpen ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
             </svg>
           </button>
         </div>
       </div>
 
       {menuOpen && (
-        <div id="mobile-nav" className="border-t border-slate-200 bg-white md:hidden">
+        <div id="mobile-nav" className="border-t border-line bg-surface md:hidden">
           <div className="mx-auto max-w-6xl space-y-1 px-4 py-3 sm:px-6">
             {links.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
                 aria-current={isActive(link.href) ? 'page' : undefined}
-                className={`flex min-h-[44px] items-center rounded-lg px-3 text-sm font-medium ${isActive(link.href) ? 'bg-indigo-50 text-indigo-700' : 'text-slate-700 hover:bg-slate-100'}`}
+                className={linkClass(link.href)}
               >
                 {link.label}
               </Link>
             ))}
 
-            <div className="mt-2 space-y-1 border-t border-slate-100 pt-2">
+            <div className="mt-2 space-y-1 border-t border-line pt-2">
               {isBankArea ? (
                 bank ? (
-                  <button onClick={signOutBank} className="flex min-h-[44px] w-full items-center rounded-lg px-3 text-left text-sm font-medium text-red-700 hover:bg-red-50">
+                  <button onClick={signOutBank} className="flex min-h-[44px] w-full items-center rounded-lg px-3 text-left text-sm font-medium text-danger hover:bg-danger/5">
                     Sign out
                   </button>
                 ) : (
-                  <Link href="/bank/login" className="flex min-h-[44px] items-center rounded-lg bg-indigo-600 px-3 text-sm font-semibold text-white">
+                  <Link href="/bank/login" className="flex min-h-[44px] items-center rounded-lg bg-accent px-3 text-sm font-semibold text-white">
                     Bank sign in
                   </Link>
                 )
               ) : token ? (
-                <button onClick={logOut} className="flex min-h-[44px] w-full items-center rounded-lg px-3 text-left text-sm font-medium text-red-700 hover:bg-red-50">
+                <button onClick={logOut} className="flex min-h-[44px] w-full items-center rounded-lg px-3 text-left text-sm font-medium text-danger hover:bg-danger/5">
                   Log out
                 </button>
               ) : (
                 <>
-                  <Link href="/login" className="flex min-h-[44px] items-center rounded-lg px-3 text-sm font-medium text-slate-700 hover:bg-slate-100">
+                  <Link href="/login" className="flex min-h-[44px] items-center rounded-lg px-3 text-sm font-medium text-primary hover:bg-muted">
                     Log in
                   </Link>
-                  <Link href="/register" className="flex min-h-[44px] items-center rounded-lg bg-indigo-600 px-3 text-sm font-semibold text-white">
+                  <Link href="/register" className="flex min-h-[44px] items-center rounded-lg bg-accent px-3 text-sm font-semibold text-white">
                     Create account
                   </Link>
                 </>

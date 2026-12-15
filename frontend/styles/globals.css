@@ -2,26 +2,40 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --color-primary: 15 23 42;         /* #0F172A navy */
+  --color-secondary: 30 58 138;      /* #1E3A8A trust blue */
+  --color-accent: 161 98 7;          /* #A16207 gold */
+  --color-background: 248 250 252;   /* #F8FAFC canvas */
+  --color-surface: 255 255 255;      /* #FFFFFF */
+  --color-muted: 232 236 241;        /* #E8ECF1 */
+  --color-muted-foreground: 71 85 105; /* #475569 */
+  --color-border: 226 232 240;       /* #E2E8F0 */
+  --color-success: 22 101 52;        /* #166534 */
+  --color-warning: 146 64 14;        /* #92400E */
+  --color-danger: 185 28 28;         /* #B91C1C */
+  --color-ring: 30 58 138;           /* #1E3A8A */
+}
+
 html, body, #__next {
   height: 100%;
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
-  font-family: 'DM Sans', sans-serif;
-  background-image: radial-gradient(circle at 10% 0%, rgba(224, 231, 255, 0.7), transparent 30rem);
+  @apply bg-canvas text-primary font-sans antialiased;
+  background-image: radial-gradient(circle at 10% 0%, rgba(30, 58, 138, 0.08), transparent 30rem);
 }
 
 h1, h2, h3, h4 {
-  font-family: 'Space Grotesk', sans-serif;
+  @apply font-sans;
 }
 
-button, input {
+button, input, select, textarea {
   font: inherit;
 }
 
 :focus-visible {
-  outline: 2px solid #4f46e5;
+  outline: 2px solid rgb(var(--color-ring));
   outline-offset: 2px;
 }
 

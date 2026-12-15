@@ -4,10 +4,13 @@ import { useEffect, useState } from 'react'
 import Layout from '../../../src/components/Layout'
 import api from '../../../src/api/api'
 import { useRequireAuth } from '../../../src/hooks/useRequireAuth'
-
-const CLAIM_DESCRIPTIONS: Record<string, string> = {
-  AGE_OVER_18: 'The bank wants to confirm that you are over 18 years old.',
-}
+import { Alert } from '../../../src/components/ui/Alert'
+import { Button } from '../../../src/components/ui/Button'
+import { ButtonLink } from '../../../src/components/ui/Button'
+import { Card } from '../../../src/components/ui/Card'
+import { PageHeader } from '../../../src/components/ui/PageHeader'
+import { Spinner } from '../../../src/components/ui/Spinner'
+import { claimLabel } from '../../../src/lib/labels.mjs'
 
 export default function ConsentPage() {
   const router = useRouter()
@@ -27,17 +30,12 @@ export default function ConsentPage() {
         const data = await api.getVerificationRequest(String(id))
         setRequest(data)
       } catch {
-        setError(
-          'We could not load this request. It may have expired or already been reviewed.'
-        )
+        setError('We could not load this request. It may have expired or already been reviewed.')
       } finally {
         setFetching(false)
       }
     }
-
-    if (id && ready) {
-      void fetchRequest()
-    }
+    if (id && ready) void fetchRequest()
   }, [id, ready])
 
   const submit = async (approved: boolean) => {
@@ -49,191 +47,107 @@ export default function ConsentPage() {
       setSuccess(true)
       setDecision(approved)
       window.setTimeout(() => {
-        router.push(
-          approved ? `/verification/result/${id}` : '/requests'
-        )
+        router.push(approved ? `/verification/result/${id}` : '/requests')
       }, 650)
     } catch (err: any) {
-      setError(
-        err?.data?.error ||
-          err?.data?.detail ||
-          (approved
-            ? 'We could not record your consent. Please try again.'
-            : 'We could not record your decision. Please try again.')
-      )
+      setError(err?.data?.error || err?.data?.detail || (approved ? 'We could not record your consent. Please try again.' : 'We could not record your decision. Please try again.'))
     } finally {
       setLoading(false)
     }
   }
 
-  if (fetching) {
-    return (
-      <Layout>
-        <div className="mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <div className="flex items-center justify-center gap-2" role="status">
-            <div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-600" />
-            <p className="text-slate-600">Loading request...</p>
-          </div>
-        </div>
-      </Layout>
-    )
-  }
-
   const claim = request?.claim ?? 'AGE_OVER_18'
-  const claimDescription =
-    CLAIM_DESCRIPTIONS[claim] ?? `The bank wants to verify: ${claim}`
   const isPending = request?.status === 'PENDING'
   const isApproved = request?.status === 'APPROVED'
   const isVerified = request?.status === 'VERIFIED'
 
   return (
     <Layout>
-      <div className="mx-auto max-w-2xl">
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <p className="text-sm font-semibold uppercase tracking-widest text-indigo-600">
-            Your approval
-          </p>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900">
-            Review this request
-          </h1>
-          <p className="mt-3 text-sm leading-6 text-slate-500">
-            Approve once. We will generate the proof and send the result to the
-            bank automatically.
-          </p>
+      <div className="mx-auto max-w-2xl space-y-6">
+        <PageHeader
+          eyebrow="Your approval"
+          title="Review this request"
+          description="Approve once to share a verified result. The bank never receives your documents or personal details."
+        />
 
-          {error && (
-            <div
-              role="alert"
-              className="mt-6 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-            >
-              {error}
+        {fetching ? (
+          <Card className="p-8">
+            <div className="flex items-center gap-3 text-sm text-muted-foreground" role="status" aria-live="polite">
+              <Spinner />
+              <span>Loading request...</span>
             </div>
-          )}
+          </Card>
+        ) : (
+          <Card className="p-6 sm:p-8">
+            {error && <Alert tone="danger" className="mb-5">{error}</Alert>}
 
-          {request && (
-            <div className="mt-8 space-y-5">
-              <div className="rounded-lg bg-slate-50 p-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                  Requesting bank
-                </p>
-                <p className="mt-2 text-lg font-semibold text-slate-900">
-                  {request.bank?.name}
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-                  What they asked for
-                </p>
-                <p className="mt-2 text-lg font-semibold text-indigo-900">
-                  Over 18
-                </p>
-                <p className="mt-2 text-sm text-indigo-700">{claimDescription}</p>
-              </div>
-
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4">
-                <p className="flex items-center gap-2 text-sm font-semibold text-emerald-900">
-                  <span aria-hidden="true" className="text-lg">
-                    ✓
-                  </span>
-                  Only the result is shared
-                </p>
-                <p className="mt-2 text-sm leading-6 text-emerald-800">
-                  The bank receives a verified yes/no result, the claim, a
-                  timestamp, and a verification ID. It never sees your date of
-                  birth, ID number, document, address, or raw credential data.
-                </p>
-                <p className="mt-2 text-sm leading-6 text-emerald-800">
-                  Your proof is cryptographically bound to your verified
-                  credential and source document, so it cannot be reused by
-                  someone else.
-                </p>
-              </div>
-
-              {success ? (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 font-semibold text-emerald-800"
-                >
-                  <span aria-hidden="true">✓</span>{' '}
-                  {decision
-                    ? 'Approved. Generating your verification result...'
-                    : 'Decision recorded. Returning to your requests...'}
+            {request && (
+              <div className="space-y-5">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="rounded-lg border border-line bg-canvas p-4">
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Requesting bank</p>
+                    <p className="mt-2 text-base font-semibold text-primary">{request.bank?.name || 'A bank'}</p>
+                  </div>
+                  <div className="rounded-lg border border-secondary/20 bg-secondary/5 p-4">
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-secondary">Claim requested</p>
+                    <p className="mt-2 text-base font-semibold text-primary">{claimLabel(claim)}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">The bank wants to confirm this claim is true.</p>
+                  </div>
                 </div>
-              ) : isVerified ? (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-                  This request is already verified.{' '}
-                  <Link
-                    href={`/verification/result/${request.id}`}
-                    className="font-semibold text-indigo-600 hover:text-indigo-700"
-                  >
-                    View the result
-                  </Link>
-                  .
-                </div>
-              ) : isApproved ? (
-                <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
-                  <p className="font-semibold">You already approved this request.</p>
-                  <p className="mt-1">
-                    Finish verification to generate the proof and send the result
-                    to the bank.
+
+                <div className="rounded-lg border border-success/20 bg-success/5 p-4">
+                  <p className="text-sm font-semibold text-success">Only the result is shared</p>
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                    If you approve, the bank receives a verified yes/no result, the claim, a timestamp, and a verification ID.
                   </p>
-                  <Link
-                    href={`/verification/result/${request.id}`}
-                    className="mt-3 inline-flex min-h-[44px] items-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition hover:bg-indigo-700"
-                  >
-                    Finish verification
-                  </Link>
+                  <ul className="mt-3 grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
+                    {['Date of birth', 'ID number', 'Document image', 'Address'].map((item) => (
+                      <li key={item} className="flex items-center gap-2">
+                        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-success" />
+                        <span>Never shared: {item}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              ) : !isPending ? (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-                  This request no longer needs your response
-                  {request.status ? ` (status: ${request.status})` : ''}.{' '}
-                  <Link
-                    href="/requests"
-                    className="font-semibold text-indigo-600 hover:text-indigo-700"
-                  >
-                    Back to requests
-                  </Link>
-                  .
-                </div>
-              ) : (
-                <div className="flex flex-col gap-3 sm:flex-row">
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => submit(true)}
-                    className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {loading && (
-                      <span
-                        aria-hidden="true"
-                        className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
-                      />
-                    )}
-                    {loading ? 'Recording your decision...' : 'Approve and verify'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => submit(false)}
-                    className="flex min-h-[48px] flex-1 items-center justify-center rounded-lg border border-slate-300 px-4 font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    Deny
-                  </button>
-                </div>
-              )}
 
-              <Link
-                href="/requests"
-                className="inline-flex min-h-[40px] items-center text-sm font-semibold text-slate-600 hover:text-slate-900"
-              >
-                ← Back to requests
-              </Link>
-            </div>
-          )}
-        </div>
+                {success ? (
+                  <Alert tone="success" role="status">
+                    {decision ? 'Approved. Generating your verification result...' : 'Decision recorded. Returning to your requests...'}
+                  </Alert>
+                ) : isVerified ? (
+                  <Alert tone="info">
+                    This request is already verified. <Link href={`/verification/result/${request.id}`} className="font-semibold underline underline-offset-4">View the result</Link>.
+                  </Alert>
+                ) : isApproved ? (
+                  <Alert tone="info" title="You already approved this request.">
+                    <p>Finish verification to generate the proof and send the result to the bank.</p>
+                    <div className="mt-3">
+                      <ButtonLink href={`/verification/result/${request.id}`} variant="primary" size="sm">Finish verification</ButtonLink>
+                    </div>
+                  </Alert>
+                ) : !isPending ? (
+                  <Alert tone="warning">
+                    This request no longer needs your response{request.status ? ` (${request.status})` : ''}.{' '}
+                    <Link href="/requests" className="font-semibold underline underline-offset-4">Back to requests</Link>.
+                  </Alert>
+                ) : (
+                  <div className="flex flex-col gap-3 sm:flex-row">
+                    <Button type="button" variant="primary" loading={loading} disabled={loading} onClick={() => submit(true)} className="flex-1">
+                      {loading ? 'Recording your decision...' : 'Approve and verify'}
+                    </Button>
+                    <Button type="button" variant="secondary" disabled={loading} onClick={() => submit(false)} className="flex-1">
+                      Deny
+                    </Button>
+                  </div>
+                )}
+
+                <Link href="/requests" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-secondary hover:underline">
+                  Back to requests
+                </Link>
+              </div>
+            )}
+          </Card>
+        )}
       </div>
     </Layout>
   )

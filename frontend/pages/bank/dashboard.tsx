@@ -1,12 +1,29 @@
 import Layout from '../../src/components/Layout'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/router'
 import api from '../../src/api/api'
-import type { BankLoginResponse, BankRequestSummary } from '../../src/api/api'
+import type { BankRequestSummary } from '../../src/api/api'
+import { Alert } from '../../src/components/ui/Alert'
+import { Button } from '../../src/components/ui/Button'
+import { ButtonLink } from '../../src/components/ui/Button'
+import { Card } from '../../src/components/ui/Card'
+import { EmptyState } from '../../src/components/ui/EmptyState'
+import { PageHeader } from '../../src/components/ui/PageHeader'
+import { Spinner } from '../../src/components/ui/Spinner'
+import { StatusBadge } from '../../src/components/ui/StatusBadge'
+import { claimLabel, requestStatusLabel, requestStatusTone } from '../../src/lib/labels.mjs'
+
+type Bank = { id: string; name: string; bank_code?: string }
+
+function formatDate(value: string | null | undefined) {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString()
+}
 
 export default function BankDashboard() {
   const router = useRouter()
-  const [bank, setBank] = useState<BankLoginResponse | null>(null)
+  const [bank, setBank] = useState<Bank | null>(null)
   const [requests, setRequests] = useState<BankRequestSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -26,16 +43,14 @@ export default function BankDashboard() {
     try {
       const data = await api.getBankRequests()
       setRequests(data)
-    } catch (err) {
-      setError('Failed to fetch requests')
+    } catch {
+      setError('We could not load requests. Please try again.')
     } finally {
       setLoading(false)
     }
   }, [])
 
-  useEffect(() => {
-    if (bank) fetchRequests()
-  }, [bank, fetchRequests])
+  useEffect(() => { if (bank) void fetchRequests() }, [bank, fetchRequests])
 
   const handleLogout = () => {
     sessionStorage.removeItem('bank')
@@ -45,134 +60,112 @@ export default function BankDashboard() {
     router.push('/bank/login')
   }
 
+  const counts = useMemo(() => ({
+    total: requests.length,
+    awaiting: requests.filter((r) => r.status === 'PENDING').length,
+    consented: requests.filter((r) => r.status === 'APPROVED').length,
+    verified: requests.filter((r) => r.status === 'VERIFIED').length,
+  }), [requests])
+
   return (
     <Layout>
-      <div className="mx-auto max-w-6xl space-y-6">
-        <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-8">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-widest text-indigo-600">Bank Portal</p>
-            <h1 className="mt-2 text-2xl font-bold text-slate-900">{bank?.name}</h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <button
-              onClick={() => router.push('/bank/request')}
-              className="flex min-h-[44px] items-center rounded-lg bg-indigo-600 px-4 font-semibold text-white transition hover:bg-indigo-700"
-            >
-              + New Request
-            </button>
-            <button
-              onClick={fetchRequests}
-              disabled={loading}
-              className="flex min-h-[44px] items-center rounded-lg border border-slate-300 px-4 font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
-            >
-              {loading ? 'Refreshing...' : 'Refresh'}
-            </button>
-            <button
-              onClick={handleLogout}
-              className="flex min-h-[44px] items-center rounded-lg border border-slate-300 px-4 font-semibold text-slate-700 transition hover:bg-slate-50"
-            >
-              Sign out
-            </button>
-          </div>
+      <div className="space-y-6">
+        <PageHeader
+          eyebrow="Bank portal"
+          title={bank?.name || 'Bank dashboard'}
+          description="Track verification requests and their status."
+          actions={
+            <>
+              <ButtonLink href="/bank/request" variant="primary" size="sm">New request</ButtonLink>
+              <Button variant="secondary" size="sm" onClick={() => void fetchRequests()} loading={loading} disabled={loading}>
+                {loading ? 'Refreshing...' : 'Refresh'}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={handleLogout}>Sign out</Button>
+            </>
+          }
+        />
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { label: 'Total requests', value: counts.total },
+            { label: 'Awaiting customer', value: counts.awaiting },
+            { label: 'Consent received', value: counts.consented },
+            { label: 'Verified', value: counts.verified },
+          ].map((item) => (
+            <Card key={item.label} className="p-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">{item.label}</p>
+              <p className="mt-2 text-2xl font-semibold text-primary">{item.value}</p>
+            </Card>
+          ))}
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <h2 className="text-xl font-bold text-slate-900">Verification Requests</h2>
-          <p className="mt-2 text-sm text-slate-500">Status and results of all verification requests</p>
+        <Card className="p-6">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-semibold text-primary">Verification requests</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Only the verified claim result is shared with you.</p>
+            </div>
+          </div>
 
-          {loading && (
-            <div role="status" className="mt-6 text-center">
-              <div aria-hidden="true" className="inline-flex h-8 w-8 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-600" />
-              <p className="mt-2 text-sm text-slate-600">Loading requests...</p>
+          {loading && requests.length === 0 && (
+            <div className="mt-6 flex items-center gap-3 text-sm text-muted-foreground" role="status" aria-live="polite">
+              <Spinner />
+              <span>Loading requests...</span>
             </div>
           )}
 
-          {error && (
-            <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-              {error}
+          {error && <Alert tone="danger" className="mt-4">{error}</Alert>}
+
+          {!loading && !error && requests.length === 0 && (
+            <div className="mt-6">
+              <EmptyState title="No verification requests yet" description="Create a request using a customer's account reference. They’ll review and approve it before any result is shared.">
+                <ButtonLink href="/bank/request" variant="primary">Create your first request</ButtonLink>
+              </EmptyState>
             </div>
           )}
 
-          {!loading && requests.length === 0 && (
-            <div className="mt-6 rounded-lg border border-slate-200 bg-slate-50 p-8 text-center">
-              <p className="text-sm text-slate-600">No verification requests yet</p>
-              <button
-                onClick={() => router.push('/bank/request')}
-                className="mt-4 inline-flex min-h-[44px] items-center rounded-lg bg-indigo-600 px-4 font-semibold text-white transition hover:bg-indigo-700"
-              >
-                Create your first request
-              </button>
-            </div>
-          )}
-
-          {!loading && requests.length > 0 && (
+          {!error && requests.length > 0 && (
             <>
-              <ul className="mt-6 space-y-3 sm:hidden">
+              <ul className="mt-6 space-y-3 md:hidden">
                 {requests.map((req) => (
-                  <li key={req.id} className="rounded-lg border border-slate-200 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <code className="font-mono text-sm font-semibold text-indigo-700">{req.claim}</code>
-                      <div className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
-                        req.status === 'VERIFIED' ? 'bg-emerald-100 text-emerald-800' :
-                        req.status === 'PENDING' ? 'bg-amber-100 text-amber-800' :
-                        req.status === 'APPROVED' ? 'bg-blue-100 text-blue-800' :
-                        req.status === 'DENIED' ? 'bg-red-100 text-red-800' :
-                        'bg-slate-100 text-slate-800'
-                      }`}>
-                        {req.status}
+                  <li key={req.id}>
+                    <Card className="p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-primary">{claimLabel(req.claim)}</p>
+                          <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{req.id}</p>
+                        </div>
+                        <StatusBadge tone={requestStatusTone(req.status)}>{requestStatusLabel(req.status, 'bank')}</StatusBadge>
                       </div>
-                    </div>
-                    <p className="mt-2 break-all font-mono text-xs text-slate-600">{req.id}</p>
-                    <p className="mt-2 text-xs text-slate-500">Created {new Date(req.created_at).toLocaleDateString()}</p>
-                    <button
-                      onClick={() => router.push(`/bank/requests/${req.id}`)}
-                      className="mt-3 flex min-h-[44px] w-full items-center justify-center rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                    >
-                      View request
-                    </button>
+                      <p className="mt-3 text-xs text-muted-foreground">Created {formatDate(req.created_at)}</p>
+                      <div className="mt-4">
+                        <ButtonLink href={`/bank/requests/${req.id}`} variant="secondary" size="sm" className="w-full">View request</ButtonLink>
+                      </div>
+                    </Card>
                   </li>
                 ))}
               </ul>
 
-              <div className="mt-6 hidden overflow-x-auto sm:block">
+              <div className="mt-6 hidden overflow-x-auto md:block">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-b border-slate-200">
-                      <th className="px-4 py-3 text-left font-semibold text-slate-900">Request</th>
-                      <th className="px-4 py-3 text-left font-semibold text-slate-900">Claim</th>
-                      <th className="px-4 py-3 text-left font-semibold text-slate-900">Status</th>
-                      <th className="px-4 py-3 text-left font-semibold text-slate-900">Created</th>
-                      <th className="px-4 py-3 text-left font-semibold text-slate-900">Action</th>
+                    <tr className="border-b border-line text-left">
+                      <th className="px-3 py-3 font-semibold text-primary">Claim</th>
+                      <th className="px-3 py-3 font-semibold text-primary">Status</th>
+                      <th className="px-3 py-3 font-semibold text-primary">Created</th>
+                      <th className="px-3 py-3 font-semibold text-primary">Request ID</th>
+                      <th className="px-3 py-3 font-semibold text-primary">Action</th>
                     </tr>
                   </thead>
                   <tbody>
                     {requests.map((req) => (
-                      <tr key={req.id} className="border-b border-slate-100 hover:bg-slate-50">
-                        <td className="px-4 py-4">
-                          <div className="font-mono text-xs text-slate-600">{req.id}</div>
-                        </td>
-                        <td className="px-4 py-4">
-                          <code className="font-mono text-sm text-indigo-600">{req.claim}</code>
-                        </td>
-                        <td className="px-4 py-4">
-                          <div className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
-                            req.status === 'VERIFIED' ? 'bg-emerald-100 text-emerald-800' :
-                            req.status === 'PENDING' ? 'bg-amber-100 text-amber-800' :
-                            req.status === 'APPROVED' ? 'bg-blue-100 text-blue-800' :
-                            req.status === 'DENIED' ? 'bg-red-100 text-red-800' :
-                            'bg-slate-100 text-slate-800'
-                          }`}>
-                            {req.status}
-                          </div>
-                        </td>
-                        <td className="px-4 py-4 text-xs text-slate-500">
-                          {new Date(req.created_at).toLocaleDateString()}
-                        </td>
-                        <td className="px-4 py-4">
-                          <button
-                            onClick={() => router.push(`/bank/requests/${req.id}`)}
-                            className="min-h-[40px] rounded-lg px-1 text-sm font-semibold text-indigo-600 hover:text-indigo-700"
-                          >
+                      <tr key={req.id} className="border-b border-line/70 align-top">
+                        <td className="px-3 py-4 text-primary">{claimLabel(req.claim)}</td>
+                        <td className="px-3 py-4"><StatusBadge tone={requestStatusTone(req.status)}>{requestStatusLabel(req.status, 'bank')}</StatusBadge></td>
+                        <td className="px-3 py-4 text-muted-foreground">{formatDate(req.created_at)}</td>
+                        <td className="px-3 py-4 font-mono text-xs text-muted-foreground"><span className="block max-w-[16rem] truncate">{req.id}</span></td>
+                        <td className="px-3 py-4">
+                          <button onClick={() => router.push(`/bank/requests/${req.id}`)} className="min-h-[44px] text-sm font-semibold text-secondary hover:underline">
                             View
                           </button>
                         </td>
@@ -183,7 +176,7 @@ export default function BankDashboard() {
               </div>
             </>
           )}
-        </div>
+        </Card>
       </div>
     </Layout>
   )
